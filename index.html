@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>衝浪模擬器</title>
+<meta name="claude:search" content="A realistic 3D surfing game and physics simulator in Traditional Chinese. Pick a wave (beach, point, reef barrel) and a surfboard (longboard, mid-length, shortboard, fish), paddle in, pop up and do moves such as snaps, cutbacks, hang ten and barrels, with a move handbook. Forces such as planing lift, drag and fin side force are simulated and can be shown as arrows. Ocean scene in low morning sun.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;800&family=Saira+Condensed:wght@600&display=swap">
+<style>
+body{color-scheme:dark;--ink:#f4f8f5;--deep:#04262f;--hot:#f0563c;margin:0;background:#0b4a55;color:var(--ink);font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden}
+html,body{height:100%}*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2{margin:0;font-weight:800;line-height:1.1}h1{font-size:clamp(32px,5vw,46px)}h2{font-size:34px}p{margin:0}
+button{font:inherit;color:inherit;min-height:44px;border:0;border-radius:6px;cursor:pointer;background:#ffffff1f;padding:8px 14px}button:hover{background:#ffffff33}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#start{position:sticky;bottom:-28px;margin:0 -26px;padding:12px 26px 20px;background:#04262f;order:9}.go{background:var(--hot);color:#1d0602;font-weight:800;font-size:18px;padding:12px 28px}.go:hover{background:#ff705a}
+#menu{position:fixed;inset:0 auto 0 0;width:min(440px,100%);background:#04262fe8;padding:28px 26px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
+fieldset{border:0;padding:0;margin:0}legend{padding:0;font-weight:800;margin-bottom:6px}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px}#boards{grid-template-columns:1fr 1fr}
+.pick button{text-align:left;display:grid;line-height:1.35}.pick span{opacity:.8;font-size:14px}.pick button[aria-pressed=true]{background:var(--ink);color:var(--deep)}
+#shorts{grid-template-columns:repeat(4,1fr)}#shorts button{padding:6px;text-align:center;font-size:14px;gap:4px}#shorts i{height:44px;border-radius:4px;background-size:96px}#designs{grid-template-columns:repeat(4,1fr)}#designs button{padding:6px 2px;text-align:center;font-size:14px;gap:4px;justify-items:center}#designs canvas{width:76px;height:104px;max-width:100%}.noMove #now{display:none}
+.info{font-size:14px;margin-top:6px;opacity:.88}
+label{display:flex;gap:10px;align-items:center;min-height:36px;cursor:pointer}input{width:20px;height:20px;accent-color:var(--hot)}
+.keys{font-size:14px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0}.keys dt{font-weight:800}.keys dd{margin:0}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 8px #04262fcc}
+#nums{position:absolute;left:22px;top:16px;display:flex;gap:22px;align-items:end}#nums div{font-size:14px;line-height:1.2}#nums b{display:block;font:600 34px/1 "Saira Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}#nums div:first-child b{font-size:62px}#spd{transition:color .25s}#spd.up{color:#ffd45e}
+#hint{position:absolute;left:16px;right:16px;bottom:9%;text-align:center;font-size:21px;font-weight:800;text-shadow:0 0 3px #04262f,0 0 6px #04262f,0 1px 14px #04262f}
+#event.g1{color:#ffe08a}#event.g2{color:#ff9d7e;font-size:30px}#rMoves{list-style:none;padding:0;margin:6px 0 14px}#rMoves li{display:flex;gap:10px;align-items:baseline;padding:4px 0;flex-wrap:wrap}#rMoves i{font-style:normal;font-size:14px}#rMoves .g1{color:#ffe08a}#rMoves .g2{color:#ff9d7e}#rMoves span{font-size:14px;opacity:.8}#result h3{margin:14px 0 0;font-size:16px}
+#event{position:absolute;left:16px;right:16px;top:19%;text-align:center;font-size:26px;font-weight:800}
+#top{position:absolute;right:14px;top:14px;display:flex;gap:6px;pointer-events:auto}#top button{background:#04262f99}
+#legend{position:absolute;right:18px;top:70px;display:grid;gap:2px;font-size:14px}#legend i{display:inline-block;width:18px;height:4px;margin-right:8px;vertical-align:middle}
+#now{position:absolute;left:22px;bottom:22px;width:250px}#map{width:100%;height:104px;display:block;border-radius:6px}#now p{display:flex;justify-content:space-between;font-size:13px}
+#ready{list-style:none;margin:0 0 8px;padding:0;font-size:14px;line-height:1.4;display:grid;gap:6px}#ready b{display:block;font-size:17px}
+#win{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(400px,44vw);text-align:center;text-shadow:none;background:#04262fd9;border-radius:8px;padding:10px 14px 12px}#win b{font-size:22px;line-height:1.2;display:block}#win ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px;font-size:15px}
+#winBar{height:6px;border-radius:3px;background:#ffffff2e;margin:8px 0 2px;overflow:hidden}#winBar i{display:block;height:100%;background:var(--hot);transform-origin:left}#win.live b{color:#ff9c86}
+.lv button{text-align:center}#rLog{list-style:none;margin:0;padding:0;font-size:15px;display:grid;gap:4px}
+@media(max-width:900px){body:not([data-device=touch]):not(.noMove) #hint{left:290px;font-size:18px}}@media(max-width:820px){#win{top:104px;width:calc(100% - 32px);max-width:400px}#event{top:44%}}@media(max-width:820px){#win:not([hidden])~#now{display:none}}
+#book{position:fixed;inset:0;background:#04262f;overflow-y:auto;padding:26px max(16px,calc(50% - 540px)) 48px}#bookMap{width:100%;height:280px;display:block;border-radius:8px;margin:14px 0 4px}
+#book header{display:flex;gap:20px;align-items:center;justify-content:space-between}#bookList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:26px 36px;margin-top:22px}
+h3{margin:0 0 4px;font-size:22px;line-height:1.2}#bookList dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}#bookList dt{font-weight:800}#bookList dd{margin:0}.fit{color:#ff9c86;font-weight:500}.no dl{opacity:.72}.axis{display:flex;justify-content:space-between;font-size:14px}
+#help{position:fixed;inset:0;z-index:5;background:#04262f;overflow-y:auto;padding:26px max(16px,calc(50% - 480px)) 0;display:grid;gap:18px;align-content:start}.lead{font-size:18px;max-width:42em}
+#help svg{width:100%;display:block;border-radius:8px;background:#bcd3d6}#help b{color:#ff9c86}
+#steps{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:18px 26px}#steps li{counter-increment:s}#steps h3::before{content:counter(s) ". "}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:22px 36px}.cols h3:not(:first-child){margin-top:16px}.cols p{margin-bottom:8px}#help .keys{font-size:15px;gap:6px 14px}
+#helpBar{position:sticky;bottom:0;background:#04262f;padding:12px 0 18px}.intro{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px 36px;align-items:center}.intro p+p{margin-top:12px}
+#ctl{display:none;position:absolute;inset:0}@media(any-pointer:coarse){#ctl{display:block}}#ctl>*{position:absolute;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#zoneL,#zoneR{top:0;bottom:0;width:50%;pointer-events:auto;touch-action:none}#zoneL{left:0}#zoneR{right:0}
+#stick{left:92px;top:calc(100% - 100px);width:112px;height:112px;margin:-56px;border-radius:50%;border:2px dashed #ffffff59;display:grid;place-items:center;pointer-events:none;font-weight:700;font-size:15px;text-align:center;line-height:1.3;text-shadow:0 1px 4px #0009}#nub{display:none;width:84px;height:44px;background:#fff;clip-path:polygon(0 34%,58% 34%,58% 0,100% 50%,58% 100%,58% 66%,0 66%);filter:drop-shadow(0 1px 4px #0008)}#stick.sw{border-color:transparent}#stick.sw span{display:none}#stick.sw #nub{display:block}
+#act{right:26px;bottom:34px;width:132px;height:132px;border-radius:50%;background:#04262f99;border:2px solid #ffffff66;display:grid;place-items:center;font-weight:800;font-size:18px;pointer-events:none}#act.down{background:#ffffff40;transform:scale(.94)}#act.hot{background:var(--hot);color:#1d0602;border-color:#fff}#hint.hot{color:#ffb3a3}
+#top{z-index:2}@media(max-width:480px){#nums{left:16px;gap:13px}#nums div:first-child b{font-size:50px}#nums b{font-size:28px}#nums div{font-size:13px}}#act{text-shadow:none}body[data-device=key] #stick,body[data-device=key] #act{display:none}
+body:not([data-device=touch]) .tk,body[data-device=touch] .kk{display:none}
+body[data-device=touch] #hint{bottom:184px}body[data-device=touch] #now{bottom:auto;top:104px;width:176px}body[data-device=touch] #map{height:74px}body[data-device=touch] #ready li{font-size:0}body[data-device=touch] #ready b{font-size:15px}
+@media(max-height:480px){body[data-device=touch] #hint{bottom:16px}#stick,#act{scale:.86}#ready{display:none}#event{top:36%}#win{left:auto;right:176px;transform:none;top:12px;width:min(390px,calc(100% - 460px));padding:8px 12px}#winCue{display:none}#win b{font-size:19px}#win ul{font-size:13px;line-height:1.35}#winBar{margin:5px 0 2px}#win:not([hidden])~#now{display:none}}
+.panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:#04262ff2;padding:26px;border-radius:10px;display:grid;gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#rScore{font:600 76px/.9 "Saira Condensed","Arial Narrow",sans-serif}
+#rStats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0}#rStats dt{font-size:14px;opacity:.8}#rStats dd{margin:0;font-weight:800;font-size:18px}
+#rBar{position:sticky;bottom:-26px;margin:0 -26px -26px;padding:12px 26px 20px;background:#04262f}#again span{font-size:15px;font-weight:500}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:#0b4a55;gap:8px}
+</style></head><body>
+<canvas id="view" aria-label="衝浪場景"></canvas>
+<section id="menu" hidden><h1>衝浪模擬器</h1><p>你和板子的動作都由重力、水流、滑行升力和板鰭側力算出來。</p>
+<fieldset><legend>浪</legend><div class="pick" id="waves"></div><p class="info" id="waveInfo"></p><label for="rndWave"><input type="checkbox" id="rndWave">隨機浪況：每道浪都不一樣</label><label for="evOn"><input type="checkbox" id="evOn">滑行中浪況會突然改變</label></fieldset>
+<fieldset><legend>板型</legend><div class="pick" id="boards"></div><p class="info" id="boardInfo"></p></fieldset>
+<fieldset id="lvBox"><legend>浪況變化的反應時間</legend><div class="pick lv" id="levels"><button data-level="easy">充裕</button><button data-level="normal">一般</button><button data-level="hard">很短</button></div></fieldset>
+<div><label for="assist"><input type="checkbox" id="assist">平衡輔助：放開方向鍵時自動守住高度（關掉是進階難度）</label><label for="force"><input type="checkbox" id="force">顯示受力箭頭</label><label for="moveTip"><input type="checkbox" id="moveTip">動作提示：左下角顯示現在能做的動作和小地圖</label><label for="tip"><input type="checkbox" id="tip">操作提示：滑行時在下方顯示文字</label></div>
+<fieldset><legend>衝浪板花紋</legend><div class="pick" id="designs"></div><p class="info">左邊是板面，右邊是板底。</p></fieldset>
+<fieldset><legend>衝浪褲</legend><div class="pick" id="shorts"><button data-shorts="hibiscus"><i></i>扶桑花</button><button data-shorts="palm"><i></i>棕櫚葉</button><button data-shorts="stripe"><i></i>條紋</button><button data-shorts="wave"><i></i>海浪紋</button></div></fieldset>
+<fieldset><legend>畫質</legend><div class="pick lv" id="quality"><button data-q="low">省電</button><button data-q="mid">標準</button><button data-q="high">高</button></div><p class="info">省電是 30 fps。高畫質的海面更細緻，顯示卡負擔較重。</p></fieldset>
+<div class="row" id="start"><button class="go" id="go">下水</button><button id="helpBtn">怎麼玩</button><button id="bookBtn">動作手冊</button></div></section>
+<div id="hud" hidden><div id="nums"><div><b id="spd">0</b>km/h</div><div><b id="gs">1.0</b>G 力</div><div><b id="dst">0</b>m 到崩潰點</div></div><div id="legend"></div>
+<div id="top"><button id="camBtn">鏡頭</button><button id="pauseBtn">暫停</button></div><div id="event" aria-live="polite"></div><div id="hint" aria-live="polite"></div>
+<div id="win" hidden aria-live="assertive"><b id="winName"></b><span id="winCue"></span><div id="winBar"><i></i></div><ul id="winOpt"></ul></div>
+<div id="now" hidden><ul id="ready"></ul><canvas id="map" aria-label="你在浪面上的位置"></canvas><p><span>浪肩</span><span>白浪</span></p></div>
+<div id="ctl"><div id="zoneL"></div><div id="zoneR"></div><div id="stick"><span>滑動<br>轉向</span><div id="nub"></div></div><div id="act"></div></div></div>
+<section id="pause" class="panel" hidden><h2>暫停</h2><div class="row"><button class="go" id="resume">繼續</button><button id="helpBtn2">怎麼玩</button><button id="quit">換浪或換板</button></div><div><label for="moveTip2"><input type="checkbox" id="moveTip2">動作提示（H）</label><label for="tip2"><input type="checkbox" id="tip2">操作提示</label></div></section>
+<section id="result" class="panel" hidden><h2 id="rTitle"></h2><p id="rWhy"></p><div class="row"><span id="rScore"></span><span id="rBest"></span></div><dl id="rStats"></dl><h3>做出的動作</h3><ul id="rMoves"></ul><ul id="rLog"></ul><div class="row" id="rBar"><button class="go" id="again">再來一道<span class="kk">（Space）</span></button><button id="back">換浪或換板</button></div></section>
+<section id="help" hidden aria-labelledby="helpTitle"><header><h2 id="helpTitle">怎麼玩</h2></header>
+<div class="intro"><div><p class="lead">浪會從畫面右邊一路崩過來。站上板子，沿著還沒崩的浪壁往左滑，別被白浪追上，也別跑太遠，途中做動作拿分。</p>
+<p>第一次玩：選 Longboard 或 Mid-length、岬角浪，反應時間選「充裕」，平衡輔助保持開啟。</p><p class="tk">手機可以轉成橫向，看得到更遠的浪。</p></div>
+<svg viewBox="0 0 480 230" role="img" aria-label="浪面圖：右邊是白浪，中間離崩潰點 5 到 15 公尺最有力，左邊浪肩沒有力量"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa79b"/><stop offset="1" stop-color="#0a4a5a"/></linearGradient></defs>
+<g transform="matrix(-1 0 0 1 480 0)"><path d="M0 28H320C380 32 430 62 480 92V230H0Z" fill="url(#hg)"/><path d="M0 12C40 0 80 6 104 26C124 42 116 70 128 96C140 124 132 154 146 182C154 198 152 216 160 230H0Z" fill="#eef6f4"/></g>
+<rect x="146" y="46" width="176" height="126" rx="8" fill="#f0563c33" stroke="#ff8a70" stroke-width="2"/>
+<g fill="#f4f8f5" text-anchor="middle" font-weight="800" font-size="20"><text x="418" y="108" fill="#04262f">白浪</text><text x="418" y="131" fill="#04262f" font-size="16" font-weight="500">待太久會落水</text><text x="234" y="104">有力的地方</text><text x="234" y="127" font-size="16" font-weight="500">離崩潰點 5–15 m</text><text x="70" y="132">浪肩</text><text x="70" y="155" font-size="16" font-weight="500">30 m 外沒力</text></g>
+<path d="M300 204H170m12-8-12 8 12 8" fill="none" stroke="#f4f8f5" stroke-width="3"/><text x="158" y="210" fill="#f4f8f5" font-size="16" text-anchor="end">你往這邊滑</text></svg></div>
+<ol id="steps">
+<li><h3>追浪</h3><p class="kk">浪靠近時<b>按住 Space</b> 划水，直到提示變紅。</p><p class="tk">浪靠近時<b>按住右半邊</b>划水，直到按鈕變紅。</p></li>
+<li><h3>起乘</h3><p>一變紅就<b>放開</b>，人會站起來。變紅後約 3 秒沒放開就來不及了。</p></li>
+<li><h3>上下滑</h3><p class="kk"><b>↑</b> 往浪頂、<b>↓</b> 往浪底。按著不會轉過頭，放開就守住高度。</p><p class="tk">左手<b>往上推</b>去浪頂、<b>往下推</b>去浪底。放開就守住高度。</p><p>一上一下連起來就是動作，就有分數。</p></li>
+<li><h3>控制快慢</h3><p class="kk"><b>←</b> 加速、<b>→</b> 減速。白浪追上來就加速。</p><p class="tk"><b>往左推</b>加速、<b>往右推</b>減速。白浪追上來就加速。</p><p>不按時會自動配速，待在有力的地方。</p></li>
+<li><h3>Pump 加速</h3><p class="kk"><b>↑ 和 ↓ 輪流按</b>，每下約半秒，連按三下以上。</p><p class="tk">左手<b>上下輪流滑</b>，每下約半秒，連滑三下以上。</p><p>往上爬時人會蹲縮，往下切時蹬腿，有加到速時速度數字會變黃。短板和 fish 最有效，mid 節奏慢一點，長板幾乎沒用。要在浪壁上做，浪底和太外面的浪肩沒有力。</p></li>
+</ol><p class="lead">記住一件事就好：<b>想往畫面哪邊去，就往哪邊按。</b></p>
+<div class="cols"><div><h3>全部操作</h3>
+<dl class="keys kk"><dt>Space</dt><dd>趴著：按住划水，放開起乘。站著：按住蹲低，放開伸腿加速或起跳</dd><dt>↑ / ↓</dt><dd>往浪頂 / 往浪底（或 W / S）</dd><dt>← / →</dt><dd>加速 / 減速（或 A / D）。在空中是旋轉</dd><dt>↓ + →</dt><dd>急轉，按越久轉越多：在浪頂是 Snap，在浪肩是 Cutback</dd><dt>↓ + → 再 ↑</dt><dd>Roundhouse：從浪肩一路轉回白浪，快碰到時按 ↑ 反彈</dd><dt>E / Q</dt><dd>往板頭 / 板尾走一步（Longboard、Mid-length）</dd><dt>C　H　M</dt><dd>換鏡頭、動作提示開關、靜音</dd><dt>R　Esc</dt><dd>重來、暫停</dd></dl>
+<dl class="keys tk"><dt>右半邊</dt><dd>趴著：按住划水，放開起乘。站著：按住蹲低，放開伸腿加速或起跳</dd><dt>左半邊</dt><dd>滑一下轉一點，滑越長轉越多，手指不放就一直轉。上往浪頂、下往浪底、左加速、右減速、右下急轉。右下滑住轉回白浪，快碰到時往上滑，就是 Roundhouse</dd><dt>右側滑動</dt><dd>上滑往板頭走一步，下滑往板尾退一步（Longboard、Mid-length）</dd></dl></div>
+<div><h3>突然跳出的事件</h3><p>滑到一半浪會變。先看到「準備」，接著是「現在！」，下方列出可以選的做法，自己挑一個。</p>
+<dl class="keys"><dt>前方整段要崩</dt><dd>加速衝過去，或翻出浪背</dd><dt>浪唇要拋出</dt><dd>蹲低進管，或加速跑掉</dd><dt>浪肩變平</dt><dd>轉回有力的地方</dd><dt>浪壁變陡</dt><dd>做動作的好機會</dd></dl>
+<h3>Cross step：能不能再往前走</h3><p>看板面的標示（Longboard、Mid-length）：<b>綠箭頭朝板頭</b>可以走，<b>一條橫線</b>先停，<b>紅箭頭朝板尾</b>快退。</p>
+<dl class="keys"><dt>看後面</dt><dd>白浪貼近板尾（約 5 m 內）才壓得住板尾，這裡就是 pocket。白浪越離越遠，就往後走</dd><dt>看前面</dt><dd>浪壁陡，速度才夠。浪肩變平、板子慢下來，就往後走</dd><dt>看板頭</dt><dd>板頭貼水、兩側開始噴水，代表已經太前面</dd></dl>
+<h3>分數</h3><p>滑得越久、動作越多樣、越難，分數越高，滿分 10。同一招重複做會遞減，落水打八折。</p></div></div>
+<div class="row" id="helpBar"><button class="go" id="helpClose">關閉</button></div></section>
+<section id="book" hidden><header><h2 id="bookTitle"></h2><button id="bookClose">關閉</button></header><p id="bookWave"></p>
+<canvas id="bookMap" aria-label="各動作在浪面上的位置"></canvas><p class="axis"><span>浪肩，離崩潰點 20 m</span><span>白浪、崩潰點</span></p>
+<p>圖是攤平的浪面，上緣是浪唇，下緣是浪底。紅色是這道浪適合的動作。</p><div id="bookList"></div></section>
+<div id="load"><h1>衝浪模擬器</h1><p id="msg">正在載入海面</p></div>
+<script>addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='無法啟動 3D 畫面。請確認瀏覽器支援 WebGL，並重新整理。'})</script>
+<script src="three.min.js"></script>
+<script src="physics.js"></script><script src="controls.js"></script><script src="character.js"></script><script src="game.js"></script><script src="moves-ui.js"></script>
+</body></html>
