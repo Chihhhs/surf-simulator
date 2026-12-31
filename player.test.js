@@ -16,7 +16,7 @@ const MV = {
   trim: () => [], bottom: (m, t) => cyc(m, t, [[1, [0, -1]], [1, [0, 1]]]), carve: (m, t) => cyc(m, t, [[0.8, [0, -1]], [0.8, [0, 1]]]),
   cutback: (m, t, o) => { if (m._c == null && o.s > 9 && t > 2) m._c = t; const d = t - m._c; if (d > 6) m._c = null; return d < 1.1 ? [1, -1] : d < 1.8 ? [0, 1] : [m._c == null ? -1 : 0, 0]; },
   roundhouse: (m, t, o) => { if (m._c == null && o.s > 9 && t > 2) { m._c = 1; } if (m._c === 1) { if (o.s < 5.5) m._c = 2, m._t = t; return [1, -1]; } if (m._c === 2) { if (t - m._t > 1.2) m._c = null; return [0, 1]; } return [-1, 0]; },
-  top: (m, t) => cyc(m, t, [[0.9, [0, -1]], [1, [0, 1]], [m.b.L > 2.5 ? 0.6 : 0.32, [1, -1]], [0.8, []]]),
+  top: (m, t) => cyc(m, t, [[0.9, [0, -1]], [1, [0, 1]], [m.b.L > 2.5 ? 0.6 : 0.32, [m.b.moves.includes('snap') ? 0 : 1, -1]], [0.8, []]]),
   snap: (m, t) => cyc(m, t, [[1, [0, -1]], [0.9, [0, 1]], [0.6, [1, -1]]]), dropknee: (m, t, o) => o.s > 6 && t % 5 > 3.8 ? [1, -1, true] : o.s < 7 ? [-1, 0] : [],
   cross: (m, t) => { m._o = { step: t > 2 && t % 1 < 0.1 && m.step_ < 2 ? 1 : 0 }; return []; }, hang5: nose(3), hang10: nose(4),
   floater: (m, t, o) => o.s > 2.5 ? [1, 0] : [0, 1], barrel: (m, t, o) => { if (m.stats.tubeNow > 1) m._x = 1; if (o.s > 3) m._x = 0; return m._x ? [-1, 0, true] : o.s > 4 ? [1, 0] : o.s > -1 ? [1, 0, true] : [0, 0, true]; },

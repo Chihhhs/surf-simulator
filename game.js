@@ -234,9 +234,9 @@ function stepSpray(sim, dt) {
   if (sim.contact && !sim.end && sim.inFoam > 0) for (let i = rate(260 * sim.inFoam * (0.4 + sim.foam)); i--;) { const b = add(sim.p, sim.f, rnd(sim.b.L * 0.5)); spray(b[0] + rnd(0.3), b[1] + 0.05, b[2] + rnd(0.3), sim.v[0] * 0.5 + rnd(1.4), 1 + Math.random() * (1.2 + 2 * sim.foam), sim.v[2] * 0.5 + rnd(1.2), Math.random() < 0.15 ? 0.2 : 0.03 + Math.random() * 0.06, 0.5); }
   if (wet > 0.03) { const f = sim.f, n = sim.n, r = cross(f, n); for (let i = rate(700 * wet); i--;) { const sg = Math.random() < 0.5 ? -1 : 1, a = Math.random(), b = add(add(sim.p, f, sim.b.L * (0.34 + 0.13 * a)), r, sg * sim.b.W * (0.42 - 0.2 * a)), v = add(add(add(mul(r, sg * (0.9 + 1.6 * Math.random())), n, 0.8 + 1.5 * Math.random() * wet), f, -0.8), sim.v, 0.6); spray(b[0], b[1] + 0.06, b[2], v[0] + rnd(0.25), v[1] + rnd(0.25), v[2] + rnd(0.25), 0.02 + Math.random() * 0.05, 0.3 + Math.random() * 0.35); } }
   // 甩尾的水扇：板尾外側的水被板邊鏟起，往轉彎的外側、往上甩成一片
-  const om = Math.abs(sim.om); fan = sim.contact && !sim.end && sim.state === 'stand' ? smooth(1.1, 2.4, om) * smooth(4, 8, sim.Vr) * smooth(0.25, 0.7, sim.rev ? 0.6 : Math.abs(sim.lean)) : 0;
+  const om = Math.abs(sim.om); fan = sim.contact && !sim.end && sim.state === 'stand' ? smooth(1.1, 2.4, om) * smooth(4 - 1.5 * whipK, 8 - 2 * whipK, sim.Vr) * smooth(0.25, 0.7, sim.rev ? 0.6 : Math.max(Math.abs(sim.lean), 0.75 * (sim.whip || 0))) : 0;
   if (fan > 0.02) { const f = sim.f, n = sim.n, r = cross(f, n), sg = -Math.sign(dot(sim.F.fin, r)) || 1, hi = smooth(1.3, 0.5, sim.u * w.kf);   // 越靠近浪唇甩得越高
-    for (let i = rate(3000 * fan); i--;) { const a = Math.random(), e = Math.sqrt(Math.random()), mist = Math.random() < 0.09, b = add(add(add(sim.p, f, -sim.b.L * (0.18 + 0.3 * a)), r, sg * sim.b.W * 0.42), n, 0.04), g = (2.2 + 3.6 * e) * (0.6 + 0.4 * fan);
+    for (let i = rate((3000 + 4000 * whipK) * fan); i--;) { const a = Math.random(), e = Math.sqrt(Math.random()), mist = Math.random() < 0.09, b = add(add(add(sim.p, f, -sim.b.L * (0.18 + 0.3 * a)), r, sg * sim.b.W * 0.42), n, 0.04), g = (2.2 + 3.6 * e) * (0.6 + 0.4 * fan) * (1 + 0.3 * whipK);
       const vel = add(add(add(mul(r, sg * g), n, 0.8 + 1.5 * e), [0, 1, 0], (1.2 + 3.4 * e) * (0.55 + 0.45 * hi)), f, -0.6 + 2.2 * a), q = add(vel, sim.v, 0.6); spray(b[0] + rnd(0.05), b[1] + rnd(0.04), b[2] + rnd(0.05), q[0] + rnd(0.35), q[1] + rnd(0.35), q[2] + rnd(0.35), mist ? 0.16 + Math.random() * 0.2 : 0.016 + Math.random() ** 2 * 0.05, 0.55 + Math.random() * 0.6); } }
   for (let i = 0; i < PN; i++) { if (pl[i] <= 0) { pa[i * 2 + 1] = 0; continue; } pl[i] -= dt; const j = i * 3; pv[j + 1] -= 9.81 * dt; pp[j] += pv[j] * dt; pp[j + 1] += pv[j + 1] * dt; pp[j + 2] += pv[j + 2] * dt; const q = Math.max(0, pl[i] / pL[i]); pa[i * 2 + 1] = Math.min(1, q * 1.6) * (pa[i * 2] > 0.14 ? 0.26 : 0.95); pa[i * 2] *= 1 + dt * (pa[i * 2] > 0.14 ? 1.1 : 0.25); }
   pg.attributes.position.needsUpdate = pg.attributes.a.needsUpdate = pg.attributes.v.needsUpdate = true;
@@ -424,7 +424,9 @@ function ik(a, b, l1, l2, pole) { const d = add(b, a, -1), L = Math.min(Surf.len
 let T = 0, calmT = 0, last_ = { lean: 0, weight: 0, crouch: false, paddle: false, pop: false, step: 0, hand: false };
 // 各種身體風格的權重 (0–1)：由物理狀態決定，逐格平滑過渡
 const sty = { nose: 0, knee: 0, arch: 0, bottom: 0, snap: 0, tube: 0, hand: 0, air: 0, walk: 0, carve: 0, low: 0 }, styS = {}; for (const k in sty) styS[k] = { x: 0, v: 0 };
+const whipS = { x: 0, v: 0 }, rollS = { x: 0, v: 0 }; let whipK = 0;   // 浪頂甩尾的程度 0–1：板頭翹起、肩膀先轉、鏡頭微傾
 function styles(sim, dt) {
+  whipK = clamp(sprung(whipS, sim.end || !sim.contact ? 0 : sim.whip || 0, sim.whip ? 20 : 9, dt), 0, 1);
   const L = sim.b.L, H = sim.u * sim.w.kf, fp = sim.fp || 0, on = sim.state === 'stand', land = sim.contact, wt = last_.weight || 0;
   const calm = on && land && Math.abs(sim.om) < 0.45 && Math.abs(sim.lean) < 0.35 && sim.h < 0.1 && fp < 0.4 && !sim.inTube && !(sim.hand > 0.2) && Math.abs(wt) < 0.3;
   calmT = calm ? calmT + dt : 0;
@@ -434,7 +436,7 @@ function styles(sim, dt) {
     carve: on && land && !knee ? smooth(0.3, 0.65, -sim.lean) * smooth(62, 98, Math.atan2(dot(sim.f, sim.w.frame(sim.u, sim.p[2]).Tu), sim.f[2]) * 57.3) : 0, low: on && land ? smooth(0.12, 0.34, sim.h) * smooth(0.75, 0.35, Math.abs(sim.lean)) : 0,
     walk: on && land && sim.b.steps && fp > 0.004 ? (Math.abs(fp - sim.b.steps[sim.step_]) > 0.004 ? 1 : 0.6) : 0 };
   if (airP.on > 0.02) for (const k of ['bottom', 'snap', 'carve']) goal[k] *= (1 - airP.on) ** 2;   // 剛落水：先站穩，再擺下一個轉彎的姿勢
-  for (const k in sty) sty[k] = clamp(sprung(styS[k], goal[k], k === 'arch' ? 4.4 : k === 'air' ? 22 : k === 'walk' ? 15 : 14, dt), 0, 1);
+  for (const k in sty) sty[k] = clamp(sprung(styS[k], goal[k], k === 'arch' ? 4.4 : k === 'air' ? 22 : k === 'walk' ? 15 : k === 'snap' ? 14 + 10 * whipK : 14, dt), 0, 1);
 }
 // Air 的姿勢參數，全部走彈簧：起跳先蹬直 → 騰空縮腿 → 落地前伸腿去接 → 觸水壓低。air reverse 時頭和肩先轉、板子隨後跟上
 const AS = {}, airP = {}; for (const k of ['pitch', 'roll', 'twist', 'look', 'legs', 'on', 'rev', 'grab']) { AS[k] = { x: 0, v: 0 }; airP[k] = 0; }
@@ -509,14 +511,14 @@ function pose(sim, dt) {
   let hipH = 0.75 - c * 0.40; hipH = lerp(hipH, 0.33, Math.max(S1.tube, S1.low)); hipH = lerp(hipH, 0.38, S1.knee); hipH = lerp(hipH, 0.78, Math.max(S1.arch, S1.nose));
   hipH = lerp(hipH, 0.735 + 0.025 * Math.sin(q * Math.PI * 2) ** 2, W * (1 - S1.nose));
   let hip = add(add(mid, up, hipH), [S1.nose * 0.1 + S1.knee * 0.12 - 0.07 * S1.snap - 0.05 * S1.bottom, 0, (-0.08 - 0.14 * c) * (1 - S1.nose) * (1 - 0.75 * W) * (1 - S1.arch) * (1 - 0.6 * S1.knee) + 0.07 * S1.arch]);
-  { let drop = 0; if (W > 0.01) for (const f of [feetF, feetB]) { const e = add(hip, f, -1), v = dot(e, up); drop = Math.max(drop, v - Math.sqrt(Math.max(0.1, 0.62 - dot(e, e) + v * v))); } hip = add(hip, up, -Math.max(0, sprung(walkY, Math.min(drop, 0.2) * Math.min(1, W * 3), 24, dt))); }   // 腿搆不到落腳點就蹲低一點，腳踝才不會脫開
+  { let drop = 0; const rk = Math.min(1, W * 3 + Math.max(S1.snap, S1.bottom, airP.on, whipK) * 2); if (rk > 0.01) for (const f of [feetF, feetB]) { const e = add(hip, f, -1), v = dot(e, up); drop = Math.max(drop, v - Math.sqrt(Math.max(0.1, 0.62 - dot(e, e) + v * v))); } hip = add(hip, up, -Math.max(0, sprung(walkY, Math.min(drop, 0.2) * rk, 24, dt))); }   // 腿搆不到落腳點就蹲低一點，腳踝才不會脫開
   let lean = [0.16 + c * 0.25, 0, 0.30 + 0.35 * c];
   lean = mix3(lean, [-0.05, 0, -0.34], S1.arch); lean = mix3(lean, [0.03, 0, 0.07], W); lean = mix3(lean, [-0.34, 0, 0.02], S1.nose); lean = mix3(lean, [0.10, 0, 0.12], S1.knee); lean = mix3(lean, [0.2, 0, 0.75], S1.hand);
   // 以下姿勢對照真實照片：bottom turn 上身倒向內側；top turn 往後坐、上身往新方向帶；carve 上身對折；蹲低時胸口貼膝蓋
   lean = mix3(lean, [0.34, -0.30, 0.95], S1.bottom); lean = mix3(lean, [0.30, 0.02, 0.30], S1.snap); lean = mix3(lean, [0.42, -0.30, 0.85], S1.carve); lean = mix3(lean, [0.62, -0.32, 0.72], Math.max(S1.tube, S1.low));
   const dir = norm(add(up, lean)), ch = add(hip, dir, 0.46);
   // 上半身先轉：前肩帶往轉彎方向
-  const tw = clamp(ln * 0.55 - S1.snap * 0.75 + S1.bottom * 0.35 + airP.twist, -1.3, 1.1) , ct = Math.cos(tw), st = Math.sin(tw), rot = v => [v[0] * ct - v[2] * st, v[1], v[0] * st + v[2] * ct];
+  const tw = clamp(ln * 0.55 - S1.snap * 0.75 + S1.bottom * 0.35 + airP.twist - 0.45 * whipK, -1.5, 1.1) , ct = Math.cos(tw), st = Math.sin(tw), rot = v => [v[0] * ct - v[2] * st, v[1], v[0] * st + v[2] * ct];
   let hF = rot([0.46 + c * 0.04, -0.33 + sw - ln * 0.10 + c * 0.05, 0.22 + c * 0.04]), hB = rot([-0.40 - c * 0.06, -0.36 - sw + ln * 0.14 + c * 0.14, 0.14]);
   hF = mix3(hF, [0.54, 0.10, -0.42], S1.snap); hB = mix3(hB, [0.02, 0.12, 0.52], S1.snap);
   hF = mix3(hF, [0.54, -0.04, -0.36], S1.carve); hB = mix3(hB, [-0.34, 0.30, 0.10], S1.carve);
@@ -607,7 +609,7 @@ function drawRider(sim, dt) {
   rider.matrixAutoUpdate = false; const M = new THREE.Matrix4().makeBasis(V3(f), V3(n), V3(r)); M.setPosition(...sim.p);
   if (fallT > 0) { M.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(fallT * 5, fallT * 2, fallT * 3))); M.elements[13] += Math.sin(Math.min(fallT * 3, 3.14)) * 0.5 - fallT * 0.7; }
   rider.matrix.copy(M); rider.matrixWorldNeedsUpdate = true;
-  boardG.rotation.set(sim.state === 'prone' ? sim.lean * 0.3 : sim.lean * 0.8 * (1 - airP.on) + airP.roll, 0, (sim.tau - 3 - 1.8 * noseWet(sim, dt)) * Math.PI / 180 + airP.pitch);
+  boardG.rotation.set(sim.state === 'prone' ? sim.lean * 0.3 : sim.lean * 0.8 * (1 - airP.on) + airP.roll, 0, (sim.tau - 3 - 1.8 * noseWet(sim, dt)) * Math.PI / 180 + airP.pitch + 0.2 * whipK);
   // 浪面是凹的、板子是直的：把整組往上托，板尾才不會被水面蓋住
   let up = 0; if (sim.contact && !sim.end) { const th = boardG.rotation.z, L = sim.b.L; for (const x of [-0.46, -0.3, 0.36]) { const e = Math.abs(2 * x), q = add(add(sim.p, f, x * L), n, 0.045 + sim.b.rocker * (x > 0 ? e ** 2.4 : 0.35 * e * e) + x * L * Math.sin(th)), F = sim.w.frame(sim.w.project(q, sim.u), q[2]); up = Math.max(up, dot(add(F.S, q, -1), F.n)); } }
   const o_ = add(sim.p, n, Math.max(0, sprung(lift_, Math.min(up, 0.35), 24, dt))); rider.matrix.setPosition(...o_);
@@ -644,7 +646,7 @@ function camera(sim, dt) {
   if (camMode === 2) { camP.set(...P); camT.lerp(V3(L), ez(16)); }
   else for (let i = 0; i < 3; i++) { const v = sim.end ? 0 : sim.v[i] * (i === 1 ? 0.6 : 1), a = camS[i], b = camS[i + 3]; if (camInit) { a.x = P[i]; b.x = L[i]; a.v = b.v = v; } camP.setComponent(i, sprung(a, P[i], 7, dt, v)); camT.setComponent(i, sprung(b, L[i], 12, dt, v)); }
   camInit = false;
-  cam.position.copy(camP); cam.lookAt(camT); if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  cam.position.copy(camP); cam.lookAt(camT); { const a = sprung(rollS, whipK * (camMode === 2 ? 0.07 : 0.035), 9, dt); if (Math.abs(a) > 1e-4) cam.rotateZ(a); } if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
   dome.position.copy(cam.position);
 }
 
@@ -740,7 +742,7 @@ function coach() {
   const wt = walkTip(); if (/^快退/.test(wt)) return wt;
   const ac = sim.airCue; if (ac && ac !== 'far') return AIR[ac];
   if (sim.cue.y > 0.55) return '要過浪了，按 ↓ + → 轉下來';
-  if (sim.cue.x > 0.6) return '現在按 ↓ + → 做 top turn';
+  if (sim.cue.x > 0.6) return '現在按 ↓ 甩 top turn';
   if (sim.stats.time < 6) return ['↑ 往浪頂　↓ 往浪底', '← 加速　→ 減速', '放開就會自己守住高度'][Math.min(2, sim.stats.time / 2 | 0)];
   if (sim.backT > 0.45 && sim.p[2] > 1.5) return sim.p[2] < 7.5 ? '現在按 ↑ 反彈' : '按住 → 衝回白浪';
   if (sim.p[2] < 1.5 && w.hollow < 0.25 || sim.p[2] < w.sTube * 0.9) return '白浪追上來了，按住 ← 加速';
