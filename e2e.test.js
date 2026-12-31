@@ -163,6 +163,49 @@ const hudCheck = async () => { await page.evaluate(() => { const h = document.ge
       const why = m.end && m.end.why; S.start(true); S.pause(true); const n = S.sim; S.opt.tip = false; while (n.state !== 'stand' || n.stats.time < 3) n.step(1 / 60, Surf.pilot(n)); for (let k = 0; k < 40; k++) { const st = n.step; n.step = () => {}; S.frame(1 / 60); delete n.step; } offs = M.visible; 
       Object.assign(S.opt, { wave, board, events, tip }); S.start(true); S.pause(true); S.frame(1 / 60); S.renderer.render = R; return { seen: Object.keys(seen).sort().join(), bad: [...new Set(bad)].slice(0, 3), offs, why }; });
     must(r.seen === 'back,fwd,hold', '沒看到三種狀態：' + r.seen); must(!r.bad.length, r.bad.join('；')); must(!r.offs, '關掉操作提示後還看得到'); return '關掉操作提示就不顯示'; });
+  // 照著畫面上的提示做 air reverse：看到提示約 0.25 秒後才動作，只送真正的按鍵或觸控
+  const airByHint = async act => {
+    await get(() => { const S = __surf; Object.assign(S.opt, { wave: 'reef', board: 'short', events: false, tip: true }); S.start(true); S.pause(true); S.sim.seed = 3; });
+    await act('划水'); for (let i = 0; i < 200 && !(await get(() => __surf.sim.end || Controls.ready(__surf.sim))); i++) await advance(0.05); await act('放開'); await advance(0.8);
+    const seen = [], KEY = { far: /^Air reverse/, ready: /^Air 1/, climb: /^Air 2/, go: /^現在放開/, spin: /^轉起來/, ride: /^落水了/ }; let q = [], did = '';
+    for (let i = 0; i < 900; i++) {
+      await advance(0.05); const r = await get(() => ({ h: document.getElementById('hint').textContent, end: __surf.sim.end && __surf.sim.end.why, n: __surf.sim.moves.reverse || 0, rev: !!__surf.sim.rev }));
+      if (r.n && !r.rev) { await act('放手'); return seen; } must(!r.end, `還沒做成就結束：${r.end}；提示 ${seen}`);
+      const k = Object.keys(KEY).find(k => KEY[k].test(r.h)); if (k && seen[seen.length - 1] !== k) seen.push(k);
+      q.push(k); if (q.length > 5) q.shift(); if (q[0] && q[0] !== did) { did = q[0]; await act(did); }
+    }
+    must(0, '45 秒內沒做成；提示 ' + seen);
+  };
+  const order = s => { const i = ['ready', 'climb', 'go', 'spin', 'ride'].map(k => s.lastIndexOf(k)); must(i.every((v, j) => v >= 0 && (!j || v > i[j - 1])), '提示順序不對：' + s); return s.join('→'); };
+  await open({ viewport: { width: 640, height: 400 } });
+  await test('照提示用鍵盤做出 air reverse，提示依序出現', async () => {
+    let on = new Set(); const hold = async (...k) => { for (const c of on) if (!k.includes(c)) await page.keyboard.up(c); for (const c of k) if (!on.has(c)) await page.keyboard.down(c); on = new Set(k); };
+    const M = { 划水: ['Space'], 放開: [], far: ['ArrowRight'], ready: ['Space', 'ArrowDown'], climb: ['Space', 'ArrowUp'], go: ['ArrowLeft'], spin: [], ride: [], 放手: [] };
+    return order(await airByHint(k => hold(...M[k])));
+  });
+  await test('air reverse 動畫：腿長正常、腳貼板、關節每幀平順，落地後板頭轉回前方', async () => {
+    const r = await get(() => {
+      const S = __surf, K = S.keys, R = S.renderer.render; Object.assign(S.opt, { wave: 'reef', board: 'short', events: false, tip: true }); S.start(true); S.pause(true); const m = S.sim; m.seed = 3; m.dbgPose = {}; S.renderer.render = () => {}; let ph = 0, prev = null, spun = 0; const o = { jump: 0, at: '', leg: 0, sole: 0, om: 0, air: 0 }, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      for (let i = 0; i < 3600 && !m.end && ph < 5; i++) {
+        for (const k in K) K[k] = false; const H = m.u * m.w.kf; if (m.state === 'prone') K.Space = !(m.readyT > 0.3);
+        if (m.state === 'stand') { if (ph === 0) { K.ArrowRight = m.p[2] > 5; if (m.p[2] < 5.5 && m.stats.time > 2) ph = 1; } if (ph === 1) { K.ArrowDown = K.Space = true; if (H > 1.35) ph = 2; } if (ph === 2) { K.ArrowUp = true; K.Space = H > 0.5; K.ArrowLeft = H < 0.5; if (!m.contact) ph = 3; } if (ph === 3) { o.air = Math.max(o.air, m.airT); if (m.contact && !m.rev) ph = 4; } if (ph === 4 && ++spun > 45) ph = 5; }
+        const om = m.om; S.frame(1 / 60); const P = m.dbgPose; if (ph < 2 || !P.m) continue;
+        const J = { hip: P.m.hip, ch: P.m.ch, head: P.m.head, hF: P.m.hF, hB: P.m.hB, fF: P.m.fF, fB: P.m.fB, kF: P.kF, kB: P.kB }; if (prev) for (const k in J) { const x = d(J[k], prev[k]); if (x > o.jump) o.jump = x, o.at = `${k} ph${ph} ${m.airT.toFixed(2)}`; }
+        prev = structuredClone(J); o.leg = Math.max(o.leg, d(P.hf, P.m.fF), d(P.hb, P.m.fB)); o.sole = Math.max(o.sole, d(P.fF, P.m.fF), d(P.fB, P.m.fB)); if (ph === 3) o.om = Math.max(o.om, Math.abs(m.om - om));
+      }
+      for (const k in K) K[k] = false; S.renderer.render = R; return { ...o, head: m.heading(), n: m.moves.reverse || 0, end: m.end && m.end.why };
+    });
+    must(r.n && !r.end, `沒做成 ${r.end}`); must(r.leg < 0.86, `腿長 ${r.leg.toFixed(2)} m`); must(r.sole < 0.001, '腳離開板子'); must(r.jump < 0.12, `關節一幀移動 ${r.jump.toFixed(3)} m（${r.at}）`); must(r.om < 1.3, `轉速一幀跳 ${r.om.toFixed(2)}`); must(Math.abs(r.head) < 80, `板頭 ${r.head.toFixed(0)}°`);
+    return `滯空 ${r.air.toFixed(2)} 秒，關節最多一幀 ${(r.jump * 100).toFixed(1)} cm（${r.at}），腿最長 ${r.leg.toFixed(2)} m，轉速每幀最多變 ${r.om.toFixed(2)} rad/s`;
+  });
+  await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+  await test('手機：照提示用滑動做出 air reverse，提示不超出畫面', async () => {
+    const cdp = await page.context().newCDPSession(page), pt = {}; const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: Object.entries(pt).map(([id, [x, y]]) => ({ x, y, id: +id })) });
+    const right = async on => { if (!!pt[2] === on) return; if (on) { pt[2] = [320, 650]; await send('touchStart'); } else { delete pt[2]; await send('touchEnd'); } };
+    const lift = async () => { if (pt[1]) { delete pt[1]; await send('touchEnd'); } }, swipe = async (x, y) => { await lift(); pt[1] = [90, 620]; await send('touchStart'); for (let i = 0; i < 4; i++) { pt[1] = [pt[1][0] + x * 15, pt[1][1] + y * 15]; await send('touchMove'); } };
+    const A = { 划水: () => right(true), 放開: () => right(false), far: () => swipe(1, 0), ready: async () => { await right(true); await swipe(0, 1); }, climb: () => swipe(0, -1), go: async () => { await right(false); await swipe(-1, 0); }, spin: lift, ride: lift, 放手: lift }; let bad = '';
+    const s = await airByHint(async k => { if (process.env.SHOT && /^[a-z]/.test(k)) await page.screenshot({ path: `${process.env.SHOT}/air-${k}.png` }); const l = await layout(['#hint', '#stick', '#act', '#top > *']); if (l.bad.length) bad = l.bad.join('；'); await A[k](); }); must(!bad, bad); return order(s);
+  });
   await test('全程沒有 console error', async () => must(!errors.length, [...new Set(errors)].join(' | ')));
   await browser.close();
   const bad = results.filter(x => !x).length; console.log(`${results.length - bad}/${results.length} 通過，${((Date.now() - t0) / 1000).toFixed(0)} 秒`); process.exitCode = bad ? 1 : 0;
