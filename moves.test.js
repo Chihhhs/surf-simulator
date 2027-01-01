@@ -40,7 +40,7 @@ const nose = n => m => {
 };
 const P = {
   trim: m => cruise(m, 0.95),
-  bottom: swing(0.8, 1.5, 1.4, 0.3, {}), snap: swing(0.7, 1.4, 1.5, 0.15, { weight: -1 }), top: swing(0.8, 1.4, 1.5, 0.15, { weight: -0.5 }), carve: swing(0.95, 1.35, 1.45, -0.1, {}),
+  bottom: swing(0.8, 1.5, 1.4, 0.3, {}), snap: swing(0.7, 1.4, 1.5, 0.15, { weight: -1 }), top: m => { const t = m.stats.time % 3.3; return S.steer(m, 0, t < 0.9 ? -1 : t < 1.9 ? 1 : t < 2.3 ? -1 : 0, false); }   /* 先到浪底、衝上浪頂、甩下來；在浪壁中間晃不算 */, carve: swing(0.95, 1.35, 1.45, -0.1, {}),
   cutback: m => cut(8, 2.3, m.b.L > 2.5 ? 0 : -0.4)(m), dropknee: cut(6, 1.9, -1), roundhouse: cut(8.5, 2.4, -0.5, true),
   cross: m => ({ lean: go(m, 0.95), weight: 0, step: m.stats.time % 1 < 0.5 && m.step_ < 2 ? 1 : 0 }), hang5: nose(3), hang10: nose(4),
   floater: launch(1.5, 0.2, (m, up) => { const h = H(m); if (h < 0.3) m._f = (m._f || 0) + 1; return { lean: m._f > 45 ? aim(m, 1.2) : go(m, 0.12), weight: 0 }; }),

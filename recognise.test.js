@@ -48,6 +48,10 @@ for (const g in all) { const id = g.replace('長板 ', ''), r = all[g], judged =
 // ---- 上下滑不洗版 ----
 const zig = d => (m, t) => t < 1.5 ? [] : (t - 1.5) % (2 * d) < d ? [0, -1] : [0, 1];
 for (const d of [0.3, 0.5, 0.8, 1.2]) { let mx = 0, n = 0, sec = 0, c = 0; for (const b in S.BOARDS) for (const w in S.WAVES) { const m = play(w, b, zig(d), 1), k = m.log.filter(l => TURN.includes(l.id)).length; mx = Math.max(mx, k); n += k; sec += m.stats.time; c += m.moves.carve || 0; } check(n / sec * 60 < 15 && (d > 0.5 || c < 5), `上下各 ${d} 秒：每分鐘 ${(n / sec * 60).toFixed(1)} 次轉彎動作（carve 共 ${c}），一道浪最多 ${mx}`); }
+// ---- 在浪壁中間往上再往下，不算動作；先滑到浪底再衝上來甩才算 ----
+for (const b of ['short', 'fish']) { const run = c => { let n = 0; for (const w in S.WAVES) for (const sd of [1.7, 3.4]) { const m = play(w, b, (m, t) => t < 1.5 ? [] : cyc(t - 1.5, c), sd); n += m.log.filter(l => l.id !== 'trim' && l.t < 20).length; } return n; };
+  const lazy = [[[0.5, [0, 1]], [0.3, [0, -1]], [1, []]], [[0.7, [0, 1]], [0.15, [0, -1]], [1, []]], [[0.7, [0, 1]], [0.5, [0, -1]], [1.2, []]], [[1, [0, 1]], [0.5, [0, -1]], [1.5, []]]].map(run), real = run([[0.9, [0, -1]], [1, [0, 1]], [0.4, [0, -1]], [1, []]]);
+  const mx = b === 'short' ? 4 : 10; check(Math.max(...lazy) <= mx && real >= 15, `${b} 隨手往上再往下（6 道浪各 20 秒）：${lazy.join('/')} 個動作（上限 ${mx}）；從浪底衝上來甩：${real} 個`); }
 // ---- 做完馬上落水不給分；完全相同的操作、沒落水就給分 ----
 for (const [b, id] of [['short', 'snap'], ['short', 'cutback'], ['mid', 'carve'], ['long', 'dropknee'], ['short', 'air']]) {
   let fell = 0, paid = 0, keep = 0, n = 0;
