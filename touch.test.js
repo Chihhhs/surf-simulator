@@ -1,4 +1,4 @@
-// 手機方向鍵：推住 = 按住鍵盤方向鍵，斜的 = 兩個一起按。同樣的時間做同樣的動作，結果必須和鍵盤完全一樣。node touch.test.js
+// 手機搖桿：推住 = 按住鍵盤方向鍵，斜的 = 兩個一起按。同樣的時間做同樣的動作，結果必須和鍵盤完全一樣。node touch.test.js
 const { run, press, WV, BD } = require('./smooth.test.js'), fs = require('fs'), vm = require('vm'), bad = [];
 const check = (ok, t) => { console.log(ok ? 'ok ' : 'XX ', t); if (!ok) bad.push(t); };
 // ---- 手勢 → 方向：直接問 controls.js ----
@@ -10,13 +10,13 @@ const path = (pts, end = true) => { C.clear(); const o = []; pts.forEach(([x, y]
 const at = (deg, n = 40) => [200 + Math.cos(deg / 57.3) * n, 300 + Math.sin(deg / 57.3) * n];   // 0 右、90 下
 const one = (deg, n) => path([[200, 300], at(deg, n)])[1];
 check([0, 45, 90, 135, 180, 225, 270, 315].map(a => one(a)).join() === 'r,dr,d,dl,l,ul,u,ur', `八個方向：${[0, 45, 90, 135, 180, 225, 270, 315].map(a => one(a)).join(' ')}`);
-check([[0, 1], [90, -1], [180, 1], [270, -1]].every(([a, k]) => one(a + 18 * k) === one(a) && one(a - 28 * k) === one(a)), '拇指歪掉仍是原本的方向：往 ↘ ↖ 那側 18°，另一側 28°');
-check([45, 225].every(a => [-22, 22].every(k => one(a + k) === one(a))), '↘ 和 ↖ 歪 22° 仍然按得到');
-{ const need = (a, s) => { for (let n = 0; n < 60; n++) { const p = path([[200, 300], at(a), [at(a)[0] + s * n, at(a)[1]]]); if (p[2].length === 2) return n; } return 99; }, d = need(90, 1), u = need(270, -1); check(d <= 20 && u <= 20, `按著 ↓ 再加 → 要移 ${d} px，按著 ↑ 再加 ← 要移 ${u} px`); }
+check([0, 90, 180, 270].every(a => [-24, 24].every(k => one(a + k) === one(a))), '上下左右歪 24° 仍是原本的方向');
+check([45, 135, 225, 315].every(a => [-17, 17].every(k => one(a + k) === one(a))), '斜的歪 17° 仍然按得到');
+{ const need = (a, s) => { for (let n = 0; n < 60; n++) { const p = path([[200, 300], at(a), [at(a)[0] + s * n, at(a)[1]]]); if (p[2].length === 2) return n; } return 99; }, d = need(90, 1), u = need(270, -1); check(d <= 25 && u <= 25, `推著 ↓ 再加 → 要移 ${d} px，推著 ↑ 再加 ← 要移 ${u} px`); }
 check([15, 25, 50, 120].every(n => one(90, n) === 'd') && one(90, 8) === '', '推 15 到 120 px 都一樣是 ↓；8 px 以內不算');
-check(path([[200, 300], at(90), at(69), at(67), at(69), at(67)]).slice(1, 6).join() === 'd,d,d,d,d', '在 ↓ 和 ↘ 的邊界抖動不會閃');
+check(path([[200, 300], at(90), at(63), at(61), at(63), at(61)]).slice(1, 6).join() === 'd,d,d,d,d', '在 ↓ 和 ↘ 的邊界抖動不會閃');
 check(path([[200, 300], [200, 400], [200, 330]]).join() === ',d,u,', `往下推 100 px 後不抬手，往回 70 px 就變 ↑：${path([[200, 300], [200, 400], [200, 330]]).join()}`);
-check([[92, 642], [92, 718], [54, 680], [130, 680]].map(p => path([p])[0]).join() === 'u,d,l,r', '直接按箭頭圖：↑ ↓ ← →');
+check([[92, 642], [92, 718], [54, 680], [130, 680]].map(p => path([p])[0]).join() === 'u,d,l,r', '直接按搖桿上的箭頭：↑ ↓ ← →');
 check(path([[200, 300], at(45)]).pop() === '', '放手 = 全部放開');
 // ---- 和鍵盤逐格比對 ----
 const A = { U: -90, D: 90, L: 180, R: 0, DR: 45, UL: 225, UR: 315, DL: 135 };

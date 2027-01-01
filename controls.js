@@ -13,22 +13,22 @@ const Controls = (() => {
   const clear = () => { for (const k in keys) keys[k] = false; Object.assign(st, { act: false, step: 0, id: null, rid: null }); dir = ''; wasAct = false; ring(); };
   addEventListener('blur', clear);
 
-  // ---- 觸控：左半邊是方向鍵，可以同時按兩個；右半邊整片都是動作鍵 ----
+  // ---- 觸控：左半邊是 8 方向搖桿；右半邊整片都是動作鍵 ----
   /* 和鍵盤完全同一套：推住 = 按住那個方向鍵，斜的 = 兩個一起按，放手 = 放開。物理只看到方向，不知道是手指還是鍵盤。
-   * 按在方向鍵圖上，就直接是那個箭頭；按在別的地方，方向鍵會移到手指下，往外推就有。
+   * 按在搖桿圖上，就直接往那個方向推；按在別的地方，搖桿會移到手指下，往外推就有。搖桿頭跟著手指，亮的箭頭是實際送出的方向。
    * DEAD：離中心多遠才算；REACH：手指離中心超過這麼多，中心會跟過來，所以不用抬手就能換方向 */
-  const DEAD = 13, REACH = 46, stick = $('stick'), act = $('act'), ARROW = { u: $('kU'), d: $('kD'), l: $('kL'), r: $('kR') }, DIAG = { dr: $('kDR'), ul: $('kUL') };
-  // [中心角, 半寬, 方向]。↘ (cutback、snap) 和 ↖ (邊加速邊上浪頂) 常用，各 50° 寬；↙ ↗ 少用，26°。上下左右各 52°，往少用的斜向那側多留一點給拇指歪掉。已經按著的那一格再寬 4°，邊界上不會閃
-  const SEC = [[-6, 26, 'r'], [45, 25, 'dr'], [96, 26, 'd'], [135, 13, 'dl'], [174, 26, 'l'], [225, 25, 'ul'], [276, 26, 'u'], [315, 13, 'ur']];
+  const DEAD = 13, REACH = 46, stick = $('stick'), act = $('act'), ARROW = { u: $('kU'), d: $('kD'), l: $('kL'), r: $('kR') }, knob = $('knob');
+  // [中心角, 半寬, 方向]。搖桿只有 8 個方向，上下左右為主：各 52°，斜的各 38°。已經推著的那一格再寬 4°，邊界上不會閃
+  const SEC = [[0, 26, 'r'], [45, 19, 'dr'], [90, 26, 'd'], [135, 19, 'dl'], [180, 26, 'l'], [225, 19, 'ul'], [270, 26, 'u'], [315, 19, 'ur']];
   const zl = $('zoneL'), zr = $('zoneR'); let ox = 0, oy = 0, dir = '';
   const has = c => dir.includes(c) ? 1 : 0;
-  function ring() { stick.classList.toggle('sw', st.id !== null); act.classList.toggle('down', st.act); for (const c in ARROW) ARROW[c].classList.toggle('on', !!has(c)); for (const c in DIAG) DIAG[c].classList.toggle('on', dir === c); if (st.id === null) stick.style.left = stick.style.top = ''; }
+  function ring() { stick.classList.toggle('sw', st.id !== null); act.classList.toggle('down', st.act); for (const c in ARROW) ARROW[c].classList.toggle('on', !!has(c)); if (st.id === null) stick.style.left = stick.style.top = knob.style.transform = ''; }
   const place = () => { const W = globalThis.innerWidth || 0, Hh = globalThis.innerHeight || 0; stick.style.left = Math.max(ox, 58) + 'px'; stick.style.top = Math.max(Hh ? Math.min(oy, Hh - 58) : oy, Hh > W ? Hh - 120 : 46) + 'px'; };   // 圖跟著手指，但不超出畫面；直式時不往上蓋到提示文字
   const aim = e => {
     const dx = e.clientX - ox, dy = e.clientY - oy, d = Math.hypot(dx, dy), p = Math.atan2(dy, dx) * 57.3 + 360, off = a => Math.abs((p - a + 540) % 360 - 180);
     if (d < DEAD) dir = ''; else { const was = SEC.find(q => q[2] === dir); if (!was || off(was[0]) > was[1] + 4) dir = SEC.reduce((a, b) => off(b[0]) - b[1] < off(a[0]) - a[1] ? b : a)[2]; }
     if (d > REACH) { ox += dx / d * (d - REACH); oy += dy / d * (d - REACH); if (stick.style.left) place(); }
-    ring();
+    const k = Math.min(1, REACH / (d || 1)) * 0.38; knob.style.transform = `translate(${(dx * k).toFixed(1)}px,${(dy * k).toFixed(1)}px)`; ring();
   };
   zl.onpointerdown = e => { if (st.id !== null) return; setDevice(e.pointerType === 'mouse' ? 'key' : 'touch'); st.id = e.pointerId; try { zl.setPointerCapture(e.pointerId); } catch {}
     const b = stick.getBoundingClientRect?.(), cx = b ? b.left + b.width / 2 : 0, cy = b ? b.top + b.height / 2 : 0; dir = '';
