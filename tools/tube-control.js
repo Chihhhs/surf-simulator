@@ -1,0 +1,7 @@
+// 管內操控：進管 0.6 秒後按一段方向，再放手。看結果
+const S=require(process.argv[2]||'../physics.js');const H=m=>m.u*m.w.kf;
+function run(bk,seed,x,y,dur,crouch,hold){const m=new S.Sim(S.WAVES.reef,S.BOARDS[bk],{seed,events:false,level:'easy'});let t0=null,mn=9,mx=-9,h0,out=null,hd=0;
+while(!m.end&&m.t<40){let i={lean:0,weight:0,paddle:true,pop:m.state==='prone'&&m.readyT>.3};if(m.state==='stand'){const s=m.p[2];if(t0===null&&m.stats.tubeNow>.6){t0=m.t;h0=H(m)}let a=[0,0];if(t0===null)a=s>4?[1,0]:s>-1?[1,0]:[0,0];else{const t=m.t-t0;if(t<dur)a=[x,y];else if(t>4)break;mn=Math.min(mn,H(m));mx=Math.max(mx,H(m));hd=Math.max(hd,Math.abs(Math.atan2(m.f[0],m.f[2])*57.3));if(out===null&&!m.inTube&&t>.1)out=t}
+i={...S.steer(m,a[0],a[1],crouch),crouch}}m.step(1/60,i)}
+return t0===null?null:{h0,mn,mx,hd,t:m.t-t0,why:m.end?(m.end.why||'?').slice(0,16):'',tube:m.stats.tube}}
+for(const bk of ['short','fish','mid'])for(const [n,x,y] of [['上',0,1],['下',0,-1],['左',-1,0],['右',1,0],['左上',-1,1],['右下',1,-1],['不按',0,0]])for(const cr of [true,false])for(const d of n==='不按'?[0]:[.1,.5,1,3]){const R=[1,2.7,4.4,6.1].map(s=>run(bk,s,x,y,d,cr)).filter(Boolean);if(!R.length){console.log(bk,'沒進管');continue}const av=k=>(R.reduce((a,r)=>a+r[k],0)/R.length).toFixed(2);console.log(bk.padEnd(5),n,String(d).padEnd(4),cr?'蹲':'站','H',av('h0'),'→ 最高',av('mn'),'最低',av('mx'),'角度',(+av('hd')).toFixed(0),'撐',av('t')+'s','|',[...R.reduce((M,r)=>M.set(r.why||'沒事',(M.get(r.why||'沒事')||0)+1),new Map)].map(a=>a.join('×')).join(' '))}

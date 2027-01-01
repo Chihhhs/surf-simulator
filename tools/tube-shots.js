@@ -1,0 +1,6 @@
+// 實際遊戲鏡頭：管內 0.3/1.3/2.5 秒。參數 目錄 W H 輸出
+const {chromium}=require('playwright');(async()=>{const [,,D,W,H,out]=process.argv,b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:+W,height:+H}});await p.goto('file://'+D+'/index.html',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__surf);
+for(const big of [0,1]){await p.evaluate(big=>{const S=__surf,R=S.renderer.render;Object.assign(S.opt,{events:false,board:'short',wave:'reef'});S.start(true);S.pause(true);const m=S.sim,K=S.keys;m.seed=3;Object.defineProperty(m.w,'pitch',{get:()=>big,set(){},configurable:true});
+window.adv=n=>{S.renderer.render=()=>{};for(let i=0;i<n;i++){for(const k in K)K[k]=false;const s=m.p[2];if(m.state==='stand')Object.assign(K,s>4?{ArrowRight:1}:s>-1?{ArrowRight:1,Space:1}:{Space:1});else K.Space=m.state==='prone'&&!(m.readyT>.3);S.frame(1/60)}S.renderer.render=R;S.frame(1/600)};
+let g=0;while(!(m.stats.tubeNow>.3)&&!m.end&&++g<60)adv(50>0&&m.inTube?8:50);},big);
+for(let i=0;i<3;i++){await p.screenshot({path:`${__dirname}/${out}_${big}${i}.png`,timeout:60000});console.log(big,i,await p.evaluate(()=>[__surf.sim.stats.tubeNow,__surf.sim.p[2],__surf.sim.end&&__surf.sim.end.why]));await p.evaluate(()=>adv(66))}}await b.close()})()

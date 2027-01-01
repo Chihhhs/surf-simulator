@@ -1,0 +1,10 @@
+// node og.js 輸出 t列表 鏡頭x,y,z 看y fov
+const {chromium}=require('playwright');(async()=>{const D=process.argv[2],b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const p=await b.newPage({viewport:{width:1200,height:630}});p.on('pageerror',e=>console.log('ERR',e.message));await p.route(/^https/,r=>r.abort());await p.goto('file://'+D+'/index.html',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__surf);await p.addStyleTag({content:'#hud,#menu,#help{display:none!important}'});
+await p.evaluate(()=>{const S=__surf;S.opt.events=false;S.opt.tip=false;S.opt.board='short';S.opt.wave='point';S.opt.quality='high';S.start(true);S.pause(true);const m=S.sim,K=S.keys,f=t=>t<1?{}:t<1.9?{ArrowDown:1}:t<2.9?{ArrowUp:1}:t<3.3?{ArrowDown:1}:{},R=S.renderer.render;
+window.adv=dt=>{for(let i=0;i<Math.round(dt*60);i++){for(const k in K)K[k]=false;if(m.state==='stand')Object.assign(K,f(m.stats.time));else K.Space=m.state==='prone'&&!(m.readyT>.3);S.frame(1/60)}};
+window.look=(c,l,v)=>{const q=m.p;S.view([[q[0]+c[0],q[1]+c[1],q[2]+c[2]],[q[0]+l[0],q[1]+l[1],q[2]+l[2]],v]);S.frame(1/600)};
+S.renderer.render=()=>{};let g=0;while((m.state!=='stand'||m.stats.time<2.9)&&++g<3000)adv(1/60);S.renderer.render=R});
+await p.evaluate(()=>{adv(.15);look([4.6,.95,-2],[0,.72,1.15],34)});const s=(await p.screenshot({type:'png'})).toString('base64');
+const q=await b.newPage({viewport:{width:1200,height:630}});await q.setContent(`<style>*{margin:0}body{width:1200px;height:630px;background:linear-gradient(90deg,#04262fb8,#04262f00 62%),url(data:image/png;base64,${s});color:#fff;font-family:'Noto Sans CJK TC','Noto Sans TC',sans-serif}div{position:absolute;left:72px;top:205px;text-shadow:0 2px 14px #04262f99}h1{font-size:96px;font-weight:900;line-height:1.15}p{font-size:36px;font-weight:700;margin-top:18px}</style><div><h1>衝浪模擬器</h1><p>電腦、手機打開就能玩</p></div>`);await q.screenshot({path:__dirname+'/../og.jpg',type:'jpeg',quality:86});
+await b.close()})()

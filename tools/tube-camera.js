@@ -1,0 +1,9 @@
+// 管浪全程量：鏡頭朝向（0=沿浪跑的方向，>90 就左右顛倒）、每秒轉多少、人在畫面上的位置；鏡頭有沒有跑到水面下
+const {chromium}=require('playwright');(async()=>{const [,,D,W,H]=process.argv;const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:+W,height:+H}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('file://'+D+'/index.html',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__surf);
+console.log(W+'x'+H,await p.evaluate(()=>{const S=__surf,out=[];S.renderer.render=()=>{};S.opt.events=false;S.opt.tip=false;S.opt.wave='reef';const cams=[];let cam=null;
+for(const bd of ['short','mid','fish'])for(let r=0;r<3;r++){S.opt.board=bd;S.start(true);S.pause(true);const m=S.sim,K=S.keys;cam=null;let py=null,maxR=0,maxY=0,offX=0,offY=0,offN=0,n=0,end=0,tube=0;
+const R=S.renderer.render;S.renderer.render=(s,c)=>{cam=c};let mxs=0;
+for(let i=0;i<60*26;i++){for(const k in K)K[k]=false;const s=m.p[2];if(m.state==='stand'){const g=m.stats.tubeNow>(r===2?99:1);if(g)m._x=1;if(s>3.5)m._x=0;Object.assign(K,m._x?{ArrowLeft:1,Space:1}:s>4?{ArrowRight:1}:s>-1?{ArrowRight:1,Space:1}:{Space:1})}else K.Space=m.state==='prone'&&!(m.readyT>.3);
+S.frame(1/60);if(!cam||m.state!=='stand'||m.stats.time<1)continue;if(m.inTube)tube++;if(m.end&&++end>40)break;const e=cam.matrixWorld.elements,y=Math.atan2(-e[8],-e[10])*180/Math.PI;cam.updateMatrixWorld();if(py!=null)maxR=Math.max(maxR,Math.abs(y-py)*60);py=y;maxY=Math.max(maxY,Math.abs(y));
+const v=cam.position.clone().set(m.p[0],m.p[1]+.7,m.p[2]).project(cam);n++;if(!m.end){offX=Math.max(offX,Math.abs(v.x));offY=Math.max(offY,Math.abs(v.y));if(Math.abs(v.x)>.9||Math.abs(v.y)>.9)offN++}}
+out.push(bd+(r===2?'(不出管)':'')+` 管內${(tube/60).toFixed(1)}s 朝向最大${maxY.toFixed(0)}° 轉速最大${maxR.toFixed(0)}°/s 人偏離中心 x${offX.toFixed(2)} y${offY.toFixed(2)} 出框${offN}格 `+(m.end?m.end.why||'結束':''))}return '\n  '+out.join('\n  ')}));await b.close()})()
