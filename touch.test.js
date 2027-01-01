@@ -1,20 +1,24 @@
-// 觸控轉向：滑一下轉到一個角度就停住，手指停著不會繼續轉。node touch.test.js
-const { run, swipe, each, med, twin } = require('./smooth.test.js'), fs = require('fs'), vm = require('vm'), bad = [];
-const check = (ok, t) => { console.log(ok ? 'ok ' : 'XX ', t); if (!ok) bad.push(t); }, at = (F, t) => F[Math.min(F.length - 1, Math.round(t * 60) - 1)], r = a => a.map(x => x.toFixed(0)).join('/');
-const go = (ev, sec = 2, o = {}) => each((w, b) => run(w, b, ev, sec, { touch: true, ...o })), A = (F, t) => med(F.map(f => at(f, t).a)), T0 = each((w, b) => twin(w, b, 6, { at: 'trim' })), base = t => A(T0, t);
-// 手勢 → 要求的角度：直接問 controls.js（不跑物理）
-const els = {}, el = id => els[id] ??= { hidden: id === 'pause', style: {}, classList: { toggle() {} }, setPointerCapture() {}, textContent: '' }, box = { document: { getElementById: el, body: { dataset: {} } }, matchMedia: () => ({ matches: true }), addEventListener() {}, Math };
-vm.runInNewContext(fs.readFileSync(__dirname + '/physics.js', 'utf8') + fs.readFileSync(__dirname + '/controls.js', 'utf8') + ';Surf.steer = () => ({}); globalThis.C = Controls;', box); const C = box.C;
-const ask = (pts, { ang = 0, still = 0, end = 'up' } = {}) => { C.clear(); const s = { state: 'stand', contact: true, ang, lv: 0, t: 5, airT: 0, u: 1, w: { kf: 1 }, b: { steps: [0] }, popAt: -9 }; let x = 200, y = 400; const f = (n, e = {}) => el('zoneL')['onpointer' + n]({ type: 'pointer' + n, pointerId: 1, pointerType: 'touch', clientX: x, clientY: y, ...e }), tick = () => { s.t += 1 / 60; C.read(s, 1 / 60); };
-  f('down'); tick(); for (const [d, n] of pts) for (let i = 0; i < 10; i++) { x -= Math.cos(d / 57.3) * n / 10; y += Math.sin(d / 57.3) * n / 10; f('move'); tick(); } const a = { ...C.touch() }, X = x, Y = y; for (let i = 0; i < still * 60; i++) { x = X + 4 * Math.sin(i); y = Y + 3 * Math.cos(i * 1.7); f('move'); tick(); } const b = { ...C.touch() }; f(end); tick(); return [a, b, { ...C.touch() }]; };   // d：0 左、90 下、180 右、-90 上
-{ const L = [20, 30, 60, 100].map(n => ask([[90, n]])[0].T), U = [20, 30, 60, 100].map(n => -ask([[-90, n]])[0].T); check(L[1] >= 12 && L[1] <= 30 && L[3] > 75 && L[3] <= 90 && [L, U].every(a => a.every((v, i) => !i || v > a[i - 1] || i === 3 && v === a[2])), `滑 20/30/60/100px：往下 ${r(L)}°，往上 ${r(U)}°`); }
-{ const q = ask([[90, 50]], { still: 0.3 })[1], [a, b, c] = ask([[90, 50]], { still: 1.5 }); check(a.T > 60 && q.T - a.T < 11 && Math.abs(b.T - q.T) < 3 && b.T === c.T, `手指停 1.5 秒、抖 4px：要求 ${a.T.toFixed(1)}° → 0.3 秒 ${q.T.toFixed(1)}° → 1.5 秒 ${b.T.toFixed(1)}°，放手 ${c.T.toFixed(1)}°`); }   // 剛停下時手抖會多轉一點，之後不能再轉
-{ const a = ask([[90, 50]])[0].T, b = ask([[90, 50], [90, 30]])[0].T, c = ask([[90, 60], [-90, 40]], { ang: 0.5 })[0].T; check(b > a + 20 && c < 15 && c > -35, `同一筆再往下拖 ${a.toFixed(0)}→${b.toFixed(0)}°；改往上推就從那裡轉回 ${c.toFixed(0)}°`); }
-{ const o = [-25, 25].flatMap(k => [ask([[90 + k, 90]])[0], ask([[-90 + k, 90]])[0], ask([[k, 60]])[0], ask([[180 + k, 50]])[0]]), ok = [0, 4].every(i => o[i].T > 45 && o[i].T <= 90 && o[i + 1].T < -45 && !o[i + 2].T && o[i + 2].sp < 0 && !o[i + 3].T && o[i + 3].sp > 0); check(ok, `歪 25° 仍是 下/上/加速/減速：${o.map(v => v.T.toFixed(0) + (v.sp ? (v.sp < 0 ? '加' : '減') : '')).join(' ')}`); }
-{ const a = ask([[135, 90]])[0].T, b = ask([[180, 130]])[0].T, c = ask([[90, 2]], { ang: 0.8 })[2].T, d = ask([[90, 50]], { end: 'cancel' }); const e = ask([[0, 110], [180, 105]])[0].T; check(!e && a > 120 && b > 100 && c === 0 && d[2].T === d[0].T, `右下 90px ${a.toFixed(0)}°、往右長滑 ${b.toFixed(0)}°、往左再推回 ${e}°、點一下 ${c}°、系統中斷後不變`); }
-{ const F = go(swipe(0, 45, -90, { hold: 1.2 }), 1.4), a = A(F, 0.6), b = A(F, 1.2); check(a - base(0.6) > 15 && Math.abs(b - a) < 8, `往下滑 45px 後停住：板頭 ${base(0.1).toFixed(0)}° → 0.6 秒 ${a.toFixed(0)}° → 1.2 秒 ${b.toFixed(0)}°`); }
-{ const F = go(swipe(0, 45, 90, { hold: 0.8 }), 6), out = F.filter(f => f.end || Math.min(...f.map(x => x.H)) < -0.2).length; check(!out, `往上滑一下不再碰：12 種組合飛出去或落水 ${out}`); }
-{ const F = go(swipe(0, 60, 180, { hold: 1.5 }), 1.6), dv = med(F.map((f, i) => at(f, 1.5).V - at(T0[i], 1.5).V)), da = med(F.map((f, i) => Math.abs(at(f, 1.5).a - at(T0[i], 1.5).a))); check(dv > 0.1 && da < 12, `往左滑住：快 ${dv.toFixed(1)} m/s，板頭只差 ${da.toFixed(0)}°`); }
-{ const F = go([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(i => swipe(i * 0.45, 70, 90)), 9), n = F.filter(f => f.end === 'exit').length; check(n >= 9, `連續往上滑：${n}/12 翻出浪背`); }
-{ const F = go(swipe(0, 110, -45), 2.5, { at: 'far' }), n = F.filter(f => Math.max(...f.map(x => x.a)) > 95).length; check(n >= 10, `浪肩往右下長滑：${n}/12 轉回白浪`); }
+// 手機方向鍵：推住 = 按住鍵盤方向鍵，斜的 = 兩個一起按。同樣的時間做同樣的動作，結果必須和鍵盤完全一樣。node touch.test.js
+const { run, press, WV, BD } = require('./smooth.test.js'), fs = require('fs'), vm = require('vm'), bad = [];
+const check = (ok, t) => { console.log(ok ? 'ok ' : 'XX ', t); if (!ok) bad.push(t); };
+// ---- 手勢 → 方向：直接問 controls.js ----
+const els = {}, el = id => els[id] ??= { hidden: id === 'pause', style: {}, classList: { toggle() {} }, setPointerCapture() {}, textContent: '', getBoundingClientRect: () => id === 'stick' ? { left: 36, top: 624, width: 112, height: 112 } : { left: 0, top: 0, width: 0, height: 0 } };
+const box = { document: { getElementById: el, body: { dataset: {} } }, matchMedia: () => ({ matches: true }), addEventListener() {}, Math, innerWidth: 390, innerHeight: 780 };
+vm.runInNewContext(fs.readFileSync(__dirname + '/physics.js', 'utf8') + fs.readFileSync(__dirname + '/controls.js', 'utf8') + ';globalThis.C = Controls;', box); const C = box.C;
+const pe = (n, x, y) => el('zoneL')['onpointer' + n]({ type: 'pointer' + n, pointerId: 1, pointerType: 'touch', clientX: x, clientY: y });
+const path = (pts, end = true) => { C.clear(); const o = []; pts.forEach(([x, y], i) => { pe(i ? 'move' : 'down', x, y); o.push(C.touch()); }); if (end) { pe('up', ...pts[pts.length - 1]); o.push(C.touch()); } return o; };
+const at = (deg, n = 40) => [200 + Math.cos(deg / 57.3) * n, 300 + Math.sin(deg / 57.3) * n];   // 0 右、90 下
+const one = (deg, n) => path([[200, 300], at(deg, n)])[1];
+check([0, 45, 90, 135, 180, 225, 270, 315].map(a => one(a)).join() === 'r,dr,d,dl,l,ul,u,ur', `八個方向：${[0, 45, 90, 135, 180, 225, 270, 315].map(a => one(a)).join(' ')}`);
+check([0, 90, 180, 270].every(a => [-25, 25].every(k => one(a + k) === one(a))), '拇指歪 25° 仍是原本的方向');
+check([15, 25, 50, 120].every(n => one(90, n) === 'd') && one(90, 8) === '', '推 15 到 120 px 都一樣是 ↓；8 px 以內不算');
+check(path([[200, 300], at(90), at(60), at(56), at(60), at(55)]).slice(1, 6).join() === 'd,d,d,d,d', '在 ↓ 和 ↘ 的邊界抖動不會閃');
+check(path([[200, 300], [200, 400], [200, 330]]).join() === ',d,u,', `往下推 100 px 後不抬手，往回 70 px 就變 ↑：${path([[200, 300], [200, 400], [200, 330]]).join()}`);
+check([[92, 642], [92, 718], [54, 680], [130, 680]].map(p => path([p])[0]).join() === 'u,d,l,r', '直接按箭頭圖：↑ ↓ ← →');
+check(path([[200, 300], at(45)]).pop() === '', '放手 = 全部放開');
+// ---- 和鍵盤逐格比對 ----
+const A = { U: -90, D: 90, L: 180, R: 0, DR: 45, UL: 225, UR: 315, DL: 135 };
+const touch = (t, k, d) => [[t, p => { p.pe('zoneL', 'down', 200, 400); p.pe('zoneL', 'move', 200 + Math.cos(A[k] / 57.3) * 40, 400 + Math.sin(A[k] / 57.3) * 40); }], [t + d, p => p.pe('zoneL', 'up', 200, 400)]];
+const PLAN = { 'top turn': [[0, 'D', 0.9], [0.9, 'U', 1], [1.9, 'D', 0.4]], snap: [[0, 'D', 1], [1, 'U', 0.9], [1.9, 'DR', 0.6]], cutback: [[0, 'L', 1], [1, 'DR', 1.1], [2.1, 'U', 0.7]], 其他斜向: [[0, 'UL', 0.6], [0.8, 'DL', 0.6], [1.6, 'UR', 0.5]] };
+for (const n in PLAN) { let diff = 0, c = 0; for (const w of WV) for (const b of BD) { const go = f => run(w, b, PLAN[n].flatMap(q => f(...q)), 4, { touch: f === touch }), K = go(press), F = go(touch); c++; if (K.length !== F.length || K.some((f, i) => f.a !== F[i].a || f.H !== F[i].H || f.V !== F[i].V)) diff++; } check(!diff, `${n}：手機和鍵盤逐格相同（${c - diff}/${c} 種浪和板）`); }
 console.log(bad.length ? '未通過 ' + bad.length : '通過'); process.exitCode = bad.length ? 1 : 0;
