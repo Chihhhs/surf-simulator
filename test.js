@@ -10,6 +10,21 @@ for (const [wk, w] of Object.entries(S.WAVES)) for (const [bk, b] of Object.entr
   console.log(wk, bk, o.join(' | '));
 }
 console.log(`滑超過 10 秒：${ok}/${n}`); assert(ok / n > 0.75);
+// 管內按上、下、左、右不該飛出去：只在浪壁中段微調高度
+{ let n = 0, ok = 0; for (const b of ['short', 'fish', 'mid']) for (const [x, y] of [[0, 1], [0, -1], [-1, 0], [1, 0], [-1, 1]]) for (const seed of [1, 2.7, 4.4]) {
+  const m = new S.Sim(S.WAVES.reef, S.BOARDS[b], { seed, events: false, level: 'easy' }); let t0 = null, lo = 9;
+  while (!m.end && m.t < 40) { let i = { lean: 0, weight: 0, paddle: true, pop: m.state === 'prone' && m.readyT > 0.3 };
+    if (m.state === 'stand') { if (t0 === null && m.stats.tubeNow > 0.6) t0 = m.t; const t = t0 === null ? -1 : m.t - t0; if (t > 2.5) break; if (t > 0 && m.inTube) lo = Math.min(lo, m.u * m.w.kf); const a = t < 0 ? [m.p[2] > -1 ? 1 : 0, 0] : t < 1.5 ? [x, y] : [0, 0]; i = { ...S.steer(m, a[0], a[1], true), crouch: true }; }
+    m.step(1 / 60, i); }
+  assert(t0 !== null, '沒進管'); n++; if (!m.end && m.contact && lo > 0.85) ok++; else console.log('管內失控', b, x, y, seed, lo.toFixed(2), m.end && m.end.why); }
+  console.log(`管內按方向 1.5 秒仍穩定：${ok}/${n}`); assert(ok === n); }
+// 走到板頭附近：壓不到板尾，只能微調方向
+for (const b of ['long', 'mid']) { const spin = st => { const m = new S.Sim(S.WAVES.point, S.BOARDS[b], { seed: 1, events: false, level: 'easy' }); let t0 = null, om = 0;
+  while (!m.end && m.t < 30) { let i = { lean: 0, weight: 0, paddle: true, pop: m.state === 'prone' && m.readyT > 0.3 }; if (m.state === 'stand') { const t = m.stats.time; if (t0 === null && t > 4 && m.step_ === st && Math.abs(m.fp - m.b.steps[st]) < 0.03) t0 = m.t; if (t0 !== null && m.t - t0 > 1) break; const a = t0 === null ? [t > 2 && m.p[2] > 4.5 ? 1 : 0, 0] : [1, -1]; if (t0 !== null) om = Math.max(om, Math.abs(m.om)); i = { ...S.steer(m, a[0], a[1], false), step: t0 === null && t > 3 && m.step_ < st && t % 0.6 < 0.1 ? 1 : 0 }; } m.step(1 / 60, i); }
+  assert(t0 !== null); return om; }, tail = spin(0), fwd = spin(2); console.log(`${b} 最快轉向：板尾 ${(tail * 57.3).toFixed(0)}°/s，前段 ${(fwd * 57.3).toFixed(0)}°/s`); assert(fwd < tail * 0.45 && fwd < 0.5); }
+// 管浪有大有小；別種浪不受影響
+{ const wid = []; const m = new S.Sim(S.WAVES.reef, S.BOARDS.short, { seed: 3, events: false, level: 'easy' }); while (!m.end && m.t < 30) { m.step(1 / 60, S.pilot(m)); if (m.state === 'stand') wid.push(m.w.vj * m.w.tFall); }
+  const a = Math.min(...wid), b = Math.max(...wid); console.log(`管寬 ${a.toFixed(1)}–${b.toFixed(1)} m`); assert(b > a * 1.6 && b > 3.5); assert(!S.makeWave(S.WAVES.point).tubes); }
 // 不划水就追不到浪
 const idle = run(S.WAVES.point, S.BOARDS.short, { seed: 1, events: false }, () => ({ lean: 0, weight: 0 }));
 console.log('不划水：', idle.end.kind); assert.equal(idle.end.kind, 'missed');

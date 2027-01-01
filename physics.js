@@ -20,7 +20,7 @@ const Surf = (() => {
   const WAVES = {
     beach: { name: '沙灘浪', H: 1.3, T: 9, slope: 1 / 45, peel: 58 },
     point: { name: '岬角浪', H: 1.9, T: 13, slope: 1 / 22, peel: 52 },
-    reef: { name: '礁岩管浪', H: 2.7, T: 15, slope: 1 / 9, peel: 51 },
+    reef: { name: '礁岩管浪', H: 3.3, T: 15, slope: 1 / 9, peel: 51 },
   };
   // R：壓邊時的最小轉彎半徑；fin：三片鰭的總面積
   const BOARDS = {
@@ -82,12 +82,13 @@ const Surf = (() => {
     const Vp = c / Math.tan(cfg.peel * Math.PI / 180);
     const k0 = Math.sqrt(3 * H / (4 * d ** 3));       // 孤立波 KdV 解的寬度
     const kf = k0 * 1.4, kb = k0 * 0.8;               // 淺化後前陡後緩
-    const vjs = [hollow0, hollow1 + extra].map(h => 0.3 + h * 0.6 * Math.sqrt(G * H)); // 浪唇拋出的相對速度
+    // 浪唇拋出的相對速度。管浪的兩個端點 = 小管和大管：拋得越遠，管越寬（見 Sim 的 tube）
+    const tubes = hollow0 > 0.8, vjs = tubes ? [0.52, 1.0].map(k => 0.3 + k * Math.sqrt(G * H)) : [hollow0, hollow1 + extra].map(h => 0.3 + h * 0.6 * Math.sqrt(G * H));
     const tFall = Math.sqrt(2 * H * 0.98 / G);
     const sTube = -Vp * tFall, sFoam = sTube * 1.35;
     const aSh = 0.12, A0 = [hollow0, hollow1 + extra].map(h => lerp(0.5, 0.8, h)), A1 = [hollow0, hollow1 + extra].map(h => lerp(0.5, 1.12, h));
     const LS = [5 + 3 * H, 8 + 4.5 * H], Ls = c * cfg.T;
-    const w = { ...cfg, H, d, c, L0, irib, hollow0, hollow1, Vp, kf, kb, tFall, sTube, sFoam, Ls, amp: 1, pitch: 0 };
+    const w = { ...cfg, H, d, c, L0, irib, hollow0, hollow1, Vp, kf, kb, tFall, sTube, sFoam, Ls, amp: 1, pitch: 0, tubes };
     Object.defineProperties(w, { hollow: { get: () => lerp(hollow0, hollow1, w.pitch) }, vj: { get: () => lerp(vjs[0], vjs[1], w.pitch) } });
 
     // 白花蓋住浪面的程度 0–1：從崩潰點往後長，由浪頂一路蓋到浪底。畫面和落水判定共用這一條，看到碰到就是碰到
@@ -169,7 +170,7 @@ const Surf = (() => {
     pitch: (w, b) => w.hollow0 < 0.15
       ? { name: '浪壁變陡', cue: '浪壁立起來了，能量變大', dur: 3.4, chance: true, wave: { pitch: 1 }, choices: [
         { text: b.moves.includes('snap') ? 'Snap' : '借坡度轉彎', keys: '按 ↑ 衝上去，接 ↓ + →', moves: ['snap', 'top', 'carve', 'dropknee'] }, { text: '乘機加速', keys: '↓ 和 ↑ 輪流按', moves: ['bottom'] }] }
-      : { name: '浪唇要拋出', cue: '浪壁掏空，後方會形成管', dur: 3.6, burst: 1.9, wave: { pitch: 1, vp: 1.3 }, choices: [
+      : { name: w.tubes ? '管子要縮小' : '浪唇要拋出', cue: w.tubes ? '浪唇壓低，蹲低才過得去' : '浪壁掏空，後方會形成管', dur: 3.6, burst: 1.9, wave: { pitch: 1, vp: 1.3 }, choices: [
         { text: '蹲低進管', keys: '按住 Space，同時按 ←', moves: ['barrel'] }, { text: '加速跑出去', keys: '馬上按住 ←', moves: [] }] },
     fat: () => ({ name: '浪肩變平', cue: '前面沒力了，能量在後方', dur: 4, wave: { fat: 1, vp: 0.6 }, choices: [
       { text: 'Cutback 回到 pocket', keys: '按住 ↓ + →，再按 ↑', moves: ['cutback', 'roundhouse', 'dropknee'] }, { text: 'Pump 撐過去', keys: '↓ 和 ↑ 輪流按', moves: ['bottom', 'carve'] }] }),
@@ -302,6 +303,7 @@ const Surf = (() => {
       this.v[2] -= vp - this.Vp; this.Vp = vp;
       this.deep = smooth(38, 50, this.t);             // 浪進入深水區：H/d 低於 0.78，浪減弱並停止崩潰
       w.amp = (1 - 0.7 * this.deep) * (1 - 0.26 * ev.fat); w.pitch = ev.pitch;
+      if (w.tubes) { const q = this.t * 0.72 + this.seed * 2.3; w.pitch = (1 - ev.pitch) * (1 - smooth(1, 1.35, ev.vp)) * smooth(-0.75, 0.75, 0.7 * Math.sin(q) + 0.4 * Math.sin(q * 0.57 + 1)); w.amp *= 1 + 0.15 * w.pitch; }   // 海底有高有低：管子一段大、一段小，大的那段浪也比較高
 
       this.u = w.project(this.p, this.u);
       const { S, Tu, Ts, n } = w.frame(this.u, this.p[2]);
@@ -378,6 +380,7 @@ const Surf = (() => {
         let om = V * Math.sin(this.lean) / R * smooth(1, 4, V) + this.lean * (standing ? 0.5 * clamp(3 / b.R, 0.6, 1.25) : 1.0);
         const gMax = lerp(this.assist ? 1.9 : 2.8, 2.6, +inp.deep || 0) * G / Math.max(V, 2.5);     // 腿力決定能撐多急的彎
         { const k = lerp(ag, 1, wh), cap = Math.min(3.6 + 2 * wh, gMax * k * (1 + 0.9 * wh)); om = clamp(om * k * (1 + 1.1 * wh), -cap, cap); }
+        if (standing && this.fp > 0.03) { const top = lerp(1.25, 0.4, smooth(0.1, 0.6, this.fp)); if (this.fp > 0.2 && Math.abs(om) > top + 0.25 && (inp.agile || 0) > 0.6) { if ((this.stuck = (this.stuck || 0) + dt) > 0.35) { this.tip('站太前面轉不動，先按 Q 退回板尾', 'foot'); this.stuck = -3; } } om = clamp(om, -top, top); }   // 站到板頭：壓不到板尾和板鰭，只剩板邊能微調方向
         if (Math.abs(beta) > 0.3) om += clamp((beta - Math.sign(beta) * 0.3) * V * 0.8, -4, 4); // 風標效應：失速後板頭轉回流向
         if (this.rev) om = this.revert(dt, Math.atan2(wl, wf)); else if (wf < -1.5) om += (this.spin < 0 ? -1 : 1) * 5;     // 倒著落水時板子會被水流轉正
         if (foam) om += foam * (inp.crouch ? 0.5 : 1) * (0.9 * Math.sin(this.t * 11 + this.seed) + 0.6 * Math.sin(this.t * 17.3));   // 亂流把板子推得左右晃
@@ -700,6 +703,8 @@ const Surf = (() => {
     // 已經在管內還按著 →：輔助只輕輕煞，慢慢往深處退，才有時間看到白花再衝出去
     if (m.assist && x > 0 && m.inTube) x *= 0.3;
     const w = m.w, H = m.u * w.kf, s = m.p[2], wt = clamp(-x, -1, 1), Tu = w.frame(m.u, s).Tu, an = Math.atan2(dot(m.f, Tu), m.f[2]), ang = an < -1.4 && (m.backT > 0 || m.ang > 1.6) ? an + 2 * Math.PI : an, ud = dot(m.v, Tu), V = Math.max(m.Vr, 3); m.ang = ang;
+    // 管浪區：浪唇在頭上，活動空間只有浪壁中段一小條。上下改成在這條裡微調高度，放開回到中間；不起跳、不甩尾、不回切
+    const tz = smooth(0.4, 0.5, w.hollow) * (m.inTube ? 1 : smooth(1.6, 0.2, s)); if (y <= 0.5) m.upTube = false; else if (m.inTube || tz > 0.8) m.upTube = true;   // 在管裡按住的「上」，出管後也要放開再按才算起跳
     const aim = a => clamp((ang - a) * 1.7 - m.om * 0.16, -1, 1) || 0.001;
     airPlan(m, x, y, crouch, dt, H, V);
     if (!m.contact || m.rev) { m.kick = 0; m.goH = null; return { lean: aim(0.9) * 0.4, weight: 0, hand: false }; }   // 空中不按左右：自動把板頭轉向浪底準備落地；旋轉見 airPlan
@@ -719,10 +724,10 @@ const Surf = (() => {
     let quick = 0; if (y > 0.3) { m.upAt = m.t; m.upHeld = m.upT; m.topT = 0; }
     if (y < -0.3 && !m.topT && !hl && m.upHeld > (m.flips ? 0.65 : 0.2) && !crouch && m.t - m.upAt < 0.5 && H < 1.05 && s > 1.5 && V > 4.5 && ang < 0.7) m.topT = 0.7;
     m.topT = y < -0.3 && ang < W.a - 0.12 + 0.7 * smooth(0.1, 0.9, x) ? Math.max(0, m.topT - dt) : 0; const whip = m.topT > 0 ? W.k : 0;
-    m.kick = y > 0 && H < 0.75 && s > 3 && !crouch ? (m.kick || 0) + dt : 0;                                // 到了浪頂還一直按上 = 想翻出去
+    m.kick = y > 0 && H < 0.75 && s > 3 && !m.upTube && !crouch ? (m.kick || 0) + dt : 0;                                // 到了浪頂還一直按上 = 想翻出去
     if (y > 0) {
       m.goH = null; hand = drag && !crouch;
-      if (crouch && y > 0.5) m.jump = m.t; const top = lerp(0.95, 0.5, smooth(4.2, 6.5, V));             // 太慢就爬不高，別硬衝到浪頂
+      if (crouch && y > 0.5 && !m.upTube) m.jump = m.t; const top = lerp(0.95, 0.5, smooth(4.2, 6.5, V));             // 太慢就爬不高，別硬衝到浪頂
       a = m.t - m.jump < 0.5 || m.t - m.popAt < 0.6 ? -0.15 * y : lerp(go(hl ? Math.max(0.6, top) : lerp(0.15, top, smooth(2, 4, s)), (hl ? 3.6 : 6) * y), -0.9, smooth(-0.2, 0.2, m.kick - (m.assist && !m.win ? 2.8 : 1.6)));
       if (rush && !crouch && m.kick < 1.2 && V > 4.5 && s > 2.5) {
         a -= W.up * rush * smooth(1.75, 1.35, H) * smooth(0.62, 0.85, H) * smooth(4.5, 6.5, V) * y;   // 對著浪頂衝：板頭朝上，才有角度可以甩下來
@@ -739,7 +744,7 @@ const Surf = (() => {
     // 每個條件都是 0–1 的權重，和平常的目標角混合，方向歪一點或位置差一點都不會突然變成另一個動作
     const back = m.backT > 0 ? smooth(1.3, 1.7, ang) : 0, room = clamp((Math.max(0, -m.v[2]) - 6) * (0.35 + 0.06 * m.b.R + 0.35 * w.hollow), 0, 7);
     if (y <= 0) m.dn = Math.max(smooth(0.1, 0.55, -y), back && m.dn || 0);                               // 這次回切往下按了多少：轉過去之後放開下、只按右，仍維持同樣的力道
-    const K = y > 0 ? 0 : smooth(0.1, 0.9, x) * m.dn * smooth(0.35, 0.65, smooth(lerp(2, 2.9, back), lerp(1.5, 2.4, back), H) * smooth(1 + room, 4 + room, s));
+    const K = y > 0 ? 0 : (1 - tz) * smooth(0.1, 0.9, x) * m.dn * smooth(0.35, 0.65, smooth(lerp(2, 2.9, back), lerp(1.5, 2.4, back), H) * smooth(1 + room, 4 + room, s));
     const reb = back * (y > 0 ? 1 : smooth(10, 8, s)) * (1 - K);                                       // 反彈：按上，或太靠近白浪時自動，用力轉回浪壁
     if (reb) { a = lerp(a, y > 0 ? 0.1 : 0.2, reb); weight = lerp(weight, y > 0 ? 0.1 : 0.2, reb); hand = hand && reb < 0.5; stall *= 1 - reb; }
     if (K) {
@@ -748,7 +753,8 @@ const Surf = (() => {
       a = lerp(a, lerp(2.1, clamp(lvl, 2.3, 3.3), smooth(0.35, 0.9, m.backT)), K); weight = lerp(weight, m.b.L > 2.5 && !crouch ? -0.2 : -0.5, K); hand = hand && K < 0.5; stall *= 1 - K;
     }
     if (ang < 1.2 && K < 0.5) m.backT = 0;
-    return { lean: aim(a), weight, hand, stall, whip, quick, agile: Math.max(smooth(0.1, 0.5, Math.abs(y)), K, reb), deep: Math.max(K, reb), updn: crouch || K > 0.3 ? 0 : y };
+    if (tz && (m.assist || y)) { a = lerp(a, go(1.25 - 0.2 * y, 2, 1.5), tz); weight = lerp(weight, pace, tz); }
+    return { lean: aim(a), weight, hand, stall, whip: whip * (1 - tz), quick: quick * (1 - tz), agile: Math.max(smooth(0.1, 0.5, Math.abs(y)) * (1 - tz), K, reb), deep: Math.max(K, reb), updn: crouch || K > 0.3 || tz > 0.5 ? 0 : y };
   }
 
   // 示範與測試用的自動駕駛：只透過玩家同樣的輸入操作

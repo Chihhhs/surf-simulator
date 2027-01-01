@@ -702,13 +702,11 @@ function drawRider(sim, dt) {
 
 // ---- 鏡頭 ----
 // 位置與注視點各用一組彈簧，並以人的速度當前饋：不突跳，人往回衝時也不會跑出畫面
-const camP = new THREE.Vector3(), camT = new THREE.Vector3(), camS = Array.from({ length: 6 }, () => ({ x: 0, v: 0 })), camK = { k: 1, back: 0, up: 0, tube: 0, top: 0 }; let camMode = 0, camInit = true, dbgView = null;
-const surfaceY = (w, x, s, floor) => { let y = floor ? 99 : -9;   // floor：浪唇蓋在頭上時要的是腳下那一層
-  for (let i = 0; i <= 50; i++) { const S = w.at(lerp(-8, 14, i / 50) / w.kf, s); if (Math.abs(S[0] - x) < 0.4 / w.kf) y = floor ? Math.min(y, S[1]) : Math.max(y, S[1]); } return y < -8 || y > 90 ? 0 : y; };
+const camP = new THREE.Vector3(), camT = new THREE.Vector3(), camS = Array.from({ length: 6 }, () => ({ x: 0, v: 0 })), camK = { k: 1, back: 0, up: 0, tube: 0, top: 0, deep: 0 }; let camMode = 0, camInit = true, dbgView = null;
+const surfaceY = (w, x, s) => { let y = -9; for (let i = 0; i <= 50; i++) { const S = w.at(lerp(-8, 14, i / 50) / w.kf, s); if (Math.abs(S[0] - x) < 0.4 / w.kf) y = Math.max(y, S[1]); } return y < -8 ? 0 : y; };
 function camera(sim, dt) {
   dt = Math.max(0, dt); const w = sim.w, p = sim.p, narrow = cam.aspect < 0.8, ez = r => camInit ? 1 : 1 - Math.exp(-dt * r); let P, L, fov = 58;
-  const hol = smooth(0.3, 0.5, hollowNow(w)); camK.k += (lerp(smooth(-1, 7, p[2]), 1, hol) - camK.k) * ez(4);   // 中空的浪不往前繞，直接從後方跟進管裡
-  camK.back += ((sim.rev || !sim.contact ? 0 : smooth(0.2, -0.6, sim.f[2])) - camK.back) * ez(5); camK.tube += ((sim.state !== 'stand' || sim.end || p[2] < -3 && !sim.inTube ? 0 : smooth(4.6, 0.6, p[2]) * hol * (1 - clamp(sim.inFoam || 0, 0, 1))) - camK.tube) * ez(5); camK.top += ((sim.state === 'stand' && !sim.end ? smooth(1.5, 0.8, sim.u * w.kf) : 0) * (1 - camK.tube) - camK.top) * ez(3); camK.up = sim.state === 'prone' ? 0 : camInit ? 1 : Math.min(1, camK.up + dt / 1.1);
+  camK.k += (smooth(-1, 7, p[2]) - camK.k) * ez(4); camK.back += ((sim.rev || !sim.contact ? 0 : smooth(0.2, -0.6, sim.f[2])) - camK.back) * ez(5); camK.tube += (smooth(1, -1.2, p[2]) * smooth(0.3, 0.5, hollowNow(w)) - camK.tube) * ez(3); camK.top += ((sim.state === 'stand' && !sim.end ? smooth(1.5, 0.8, sim.u * w.kf) : 0) * (1 - camK.tube) - camK.top) * ez(3); camK.deep += (camK.tube * smooth(-2, -4.2, p[2]) - camK.deep) * ez(3); camK.up = sim.state === 'prone' ? 0 : camInit ? 1 : Math.min(1, camK.up + dt / 1.1);
   if (camMode === 2 && fallT <= 0) {
     camFk = sim.rev || !sim.contact ? 0 : Math.min(1, camFk + dt * 1.5); camF = camFk >= 1 || camInit ? sim.f.slice() : norm(add(camF, add(sim.f, camF, -1), 1 - Math.exp(-dt * 30 * camFk)));   // 轉動時視線留在前進方向，不跟著板子轉
     const e = new THREE.Vector3(...sim.eye).applyMatrix4(rider.matrix), d = norm(add(mul(camF, 1), norm([sim.v[0] + w.c * 0.3, 0, w.Vp]), 0.7));
@@ -716,16 +714,17 @@ function camera(sim, dt) {
   } else {
     head.visible = true;
     if (camMode === 1) { P = [p[0] + 15, 1.7 + w.H * 0.4, p[2] + 7]; L = [p[0] - 0.5, p[1] + 0.5, p[2]]; fov = 38; }
-    else {   // 趴板的鏡頭在 1.1 秒內滑到站立的鏡頭；板頭指回白浪時改看右邊；管浪時在浪唇蓋下來之前就跟進管裡，從人背後往出口看：左右方向和平常一樣，操作不用反過來想
+    else {   // 趴板的鏡頭在 1.1 秒內滑到站立的鏡頭；板頭指回白浪時改看右邊；管浪停在側面看進浪壁：看得到高低和浪唇，左右方向也和平常一樣
       const k = camK.k, d = camK.tube, q = smooth(0, 1, camK.up), lead = lerp(k * (narrow ? 1.5 : 2.4), narrow ? -0.3 : -0.9, camK.back);
-      P = lerpA([p[0] + 3.4, p[1] + 1.7, p[2] - 4.4], lerpA([p[0] + lerp(5.8, 4.3, k), Math.max(p[1] * 0.55 + 1.5, 1.1) + (narrow ? 1.6 : 1.4) * camK.top, p[2] + lerp(2.2, -4.6, k)], [p[0] + 0.5, p[1] + 0.78, p[2] - (narrow ? 2.8 : 1.9)], d), q); if (mob) P[1] -= 0.55 * q * (1 - d) * (1 - camK.top);
-      L = lerpA([p[0] - 1.6, p[1] + 0.8, p[2] + 1.5], lerpA([p[0] - 0.4, p[1] * 0.85 + 0.65, p[2] + lead], [p[0] - 0.1, p[1] + 0.58, p[2] + 2.5], d), q); fov = lerp(58, 78, d * q); if (mob) L[1] -= mode === 'menu' ? (narrow ? 2.3 : 1.5) : narrow ? 0.6 * q * (1 - d) : 0;   // 直式：天空少一點、浪多一點；選單時把人移到按鈕上方
+      P = lerpA([p[0] + 3.4, p[1] + 1.7, p[2] - 4.4], [p[0] + lerp(lerp(5.8, 4.3, k), 5.8, d), Math.max(p[1] * 0.55 + 1.5 - 0.4 * camK.deep, 1.1) + (narrow ? 1.6 : 1.4) * camK.top, p[2] + lerp(lerp(2.2, -4.6, k), 3.3 + 1.5 * camK.deep, d)], q); if (mob) P[1] -= 0.55 * q * (1 - d) * (1 - camK.top);
+      L = lerpA([p[0] - 1.6, p[1] + 0.8, p[2] + 1.5], [p[0] - 0.4, p[1] * 0.85 + 0.65, p[2] + lead], q); if (mob) L[1] -= mode === 'menu' ? (narrow ? 2.3 : 1.5) : narrow ? 0.6 * q * (1 - d) : 0;   // 直式：天空少一點、浪多一點；選單時把人移到按鈕上方
     }
+    if (camMode === 0) fov -= 9 * camK.tube * camK.up;
     if (dbgView) [P, L, fov] = dbgView;
-    if (!dbgView) { const t_ = camMode === 0 && camK.tube > 0.3; P[1] = Math.max(P[1], surfaceY(w, P[0], P[2], t_) + (t_ ? 0.3 : 0.5)); }
+    P[1] = Math.max(P[1], surfaceY(w, P[0], P[2]) + 0.5);
   }
   if (sim.inFoam && !sim.end) { const k = sim.inFoam * (0.04 + 0.1 * sim.foam); P[1] += k * Math.sin(T * 23); L[0] += k * Math.sin(T * 19 + 1); }   // 白浪推撞的晃動
-  if (narrow && camMode === 1) fov += 14; else if (camMode === 0) fov += (narrow ? 6 : 0) + 7 * smooth(8, 14, sim.Vr) * (1 - camK.tube);   // 越快視野越開，才有速度感
+  if (narrow && camMode === 1) fov += 14; else if (camMode === 0) fov += (narrow ? 6 : 0) + 7 * smooth(8, 14, sim.Vr);   // 越快視野越開，才有速度感
   if (camMode === 2) { camP.set(...P); camT.lerp(V3(L), ez(16)); }
   else for (let i = 0; i < 3; i++) { const v = sim.end ? 0 : sim.v[i] * (i === 1 ? 0.6 : 1), a = camS[i], b = camS[i + 3]; if (camInit) { a.x = P[i]; b.x = L[i]; a.v = b.v = v; } camP.setComponent(i, sprung(a, P[i], 7, dt, v)); camT.setComponent(i, sprung(b, L[i], 12, dt, v)); }
   camInit = false;
@@ -758,7 +757,7 @@ let sim, mode = 'menu', fallT = 0, endT = 0, resAt = 0, paused = false, best = s
 
 function start(play) {
   const retry = play && mode !== 'menu', rnd = play && opt.rndWave, cfg = rnd ? takeNext() : Surf.WAVES[opt.wave];
-  sim = new Surf.Sim(cfg, Surf.BOARDS[opt.board], { assist: play ? opt.assist : true, events: play ? opt.events !== false : false, level: opt.level }); p0 = sim.p.slice();
+  tubeP.t = -9; tubeP.v = null; tubeP.g = 0; sim = new Surf.Sim(cfg, Surf.BOARDS[opt.board], { assist: play ? opt.assist : true, events: play ? opt.events !== false : false, level: opt.level }); p0 = sim.p.slice();
   buildWave(sim.w, rnd ? 'now' : opt.wave); buildBoard(sim.b); wake = []; tipT = 0; hint_ = ['', -9]; $('event').className = ''; pl.fill(0); fallT = endT = 0; camInit = true; paused = false; Controls.clear(); mode = play ? 'play' : 'menu';
   if (!play) while (sim.t < sim.ta + 3.5 && !sim.end) sim.step(1 / 60, Surf.pilot(sim));
   if (retry) while (sim.t < 0.7) sim.step(1 / 60, last_ = { lean: 0, weight: 0 });   // 重來時少等一點浪
@@ -803,7 +802,7 @@ addEventListener('keydown', e => {
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { $('pauseBtn').click(); ac?.suspend(); } else if (!paused) ac?.resume(); });
 // 提示至少停 1.2 秒才換，免得一閃而過；趴板和快被白浪追上時要立刻換
-let hint_ = ['', -9];
+let hint_ = ['', -9]; const tubeP = { t: -9, v: null, g: 0 };   // 管子正在變大還是變小
 function hint() {
   const s = sim.end ? '' : coach(), now = sim.state !== 'stand' || !opt.tip || /^(白浪|白花|浪唇|現在|要過浪|快退|站得住|先別往前|Air 2|轉起來|落水了|速度不夠飛)/.test(s);
   if (s !== hint_[0] && (now || sim.t - hint_[1] > (/^(現在|要過浪|快退|站得住|先別往前|Air 2|轉起來|落水了)/.test(hint_[0]) ? 0.45 : 1.2))) hint_ = [s, s ? sim.t : -9]; return hint_[0];
@@ -827,7 +826,8 @@ function coach() {
   if (sim.foam > 0.02 && sim.inFoam) return sim.foam > 0.55 ? '白浪快把你推倒了，按住 Space 蹲低撐住' : '白浪打到你了，按住 ← 衝出去';
   if (sim.struck) return '浪唇打到頭了，按住 Space 蹲低';
   if (w.hollow > 0.45 && sim.p[2] < 0 && w.cover(sim.u, sim.p[2] - 3.2) > 0.1) return '白花就在背後，現在按住 ← 衝出去';
-  if (sim.inTube) return '在管內，蹲低並守住高度';
+  if (sim.inTube) { const d = w.pitch - (tubeP.v ?? w.pitch); if (sim.t - tubeP.t > 0.5) { tubeP.g = d; tubeP.v = w.pitch; tubeP.t = sim.t; } return !w.tubes ? '在管內，蹲低並守住高度' : w.pitch < 0.45 && tubeP.g <= 0 ? '管子變小了，按住 Space 蹲低' : w.pitch > 0.7 ? '大管！可以站起來，按 ← 衝出去' : '在管內，蹲低並守住高度'; }
+  if (w.tubes && !sim.win && sim.stats.time > 6 && w.pitch > 0.6 && sim.p[2] > 1 && sim.p[2] < 9) return '後面的管變大了，按 → 等它蓋過來';
   const wt = walkTip(); if (/^快退/.test(wt)) return wt;
   const ac = sim.airCue; if (ac && ac !== 'far') return AIR[ac];
   if (sim.cue.y > 0.55) return '要過浪了，按 ↓ + → 轉下來';
