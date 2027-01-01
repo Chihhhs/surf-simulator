@@ -21,19 +21,19 @@ const Controls = (() => {
   const LEASH = 8, GAIN = 0.95, BOOST = 28, stick = $('stick'), nub = $('nub'), act = $('act'), dirT = $('dirT');
   const zl = $('zoneL'), zr = $('zoneR'), sw = { T: 0, sp: 0, spT: 0, sec: '', len: 0, run: 0, net: 0, at: -9, dir: 0, q: [], air: false }; let ox = 0, oy = 0, far = false;
   const level = () => Object.assign(sw, { T: 0, sp: 0, spT: 0, sec: '', len: 0, dir: 0 });
+  // 圓圈固定在左下角，不跟著手指跑；左半邊哪裡滑都可以，只有箭頭會轉
   function ring() {
-    const { T, sp } = sw, go = !!T || !!sp; stick.classList.toggle('sw', go); act.classList.toggle('down', st.act); if (!go && st.id === null) stick.style.left = stick.style.top = '';
+    const { T, sp } = sw, go = !!T || !!sp; stick.classList.toggle('sw', go); act.classList.toggle('down', st.act);
     const t = !go ? '' : T > 100 ? '回切' : T < -6 ? '往上' : T > 6 ? '往下' : sp < 0 ? '加速' : sp > 0 ? '減速' : ''; if (dirT.textContent !== t) dirT.textContent = t;
     if (go) nub.style.transform = `rotate(${(T || sp < 0 ? 180 - T : 0).toFixed(0)}deg)`;
   }
-  const place = () => { const W = globalThis.innerWidth || 0, Hh = globalThis.innerHeight || 0; stick.style.left = Math.max(ox, 50) + 'px'; stick.style.top = Math.max(Hh ? Math.min(oy, Hh - 70) : oy, Hh > W ? Hh - 138 : 46) + 'px'; };   // 圓圈跟著手指，但不超出畫面；直式時不往上蓋到提示文字
   /* 一筆只認一個方向。拇指放開前常常勾一下、滑完會往回收，這些小動作不能改掉方向：
    * 方向認定之後，要往別的方向連續走 SWITCH px 才算真的換方向；沒走到就放手，那一小段不算。START：一筆剛開始走多遠才認方向 */
   const START = 5, SWITCH = 20; let cur = '', px = 0, py = 0;
-  const drag = e => { const dx = e.clientX - ox, dy = e.clientY - oy, d = Math.hypot(dx, dy), m = d - LEASH; if (!(m > 0)) return; ox += dx / d * m; oy += dy / d * m; place();
+  const drag = e => { const dx = e.clientX - ox, dy = e.clientY - oy, d = Math.hypot(dx, dy), m = d - LEASH; if (!(m > 0)) return; ox += dx / d * m; oy += dy / d * m;
     px += dx / d * m; py += dy / d * m; const n = Math.hypot(px, py), p = Math.atan2(py, -px) * 57.3, sec = sector(p, cur);
     if (sec !== cur && n < (cur ? SWITCH : START)) return; cur = sec; far = true; sw.q.push([p, n, sec]); px = py = 0; };
-  zl.onpointerdown = e => { if (st.id !== null) return; setDevice(e.pointerType === 'mouse' ? 'key' : 'touch'); st.id = e.pointerId; try { zl.setPointerCapture(e.pointerId); } catch {} ox = e.clientX; oy = e.clientY; far = false; cur = ''; px = py = 0; sw.q.push(['new']); place(); };
+  zl.onpointerdown = e => { if (st.id !== null) return; setDevice(e.pointerType === 'mouse' ? 'key' : 'touch'); st.id = e.pointerId; try { zl.setPointerCapture(e.pointerId); } catch {} ox = e.clientX; oy = e.clientY; far = false; cur = ''; px = py = 0; sw.q.push(['new']); };
   zl.onpointermove = e => { if (e.pointerId === st.id) drag(e); };
   zl.onpointerup = zl.onpointercancel = zl.onlostpointercapture = e => { if (e.pointerId !== st.id) return; const cut = /cancel|lost/.test(e.type); if (!cut && e.clientX != null) drag(e); st.id = null; if (!far && !cut) sw.q.push(['tap']); ring(); };   // 滑很快時最後一段只出現在放手事件裡；點一下 = 沿浪壁拉平
   // 拇指是繞著手掌畫弧，會歪 10–25°：上、下、左、右各留 ±18° 以上，右下 (回切) 44° 寬，已經在滑的那一類再多 10°
