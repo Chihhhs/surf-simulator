@@ -666,6 +666,8 @@ const store = { get: k => { try { return JSON.parse(localStorage.getItem('surf.'
 const opt = Object.assign({ wave: 'point', board: 'mid', assist: true, force: false, mute: false, events: true, level: 'easy', rndWave: false, quality: 'mid', shorts: 'hibiscus', design: 'plain', moveTip: true, tip: true }, store.get('opt'));
 if (store.get('ctl') !== 2) { opt.level = 'easy'; opt.assist = true; store.set('ctl', 2); store.set('seen', null); }   // 操作改版：重看一次說明，並從容易的設定開始
 const mob = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('mob', mob);
+{ const R = document.documentElement, app = navigator.standalone || matchMedia('(display-mode: standalone)').matches, can = !app && document.fullscreenEnabled && R.requestFullscreen; document.body.classList.toggle('app', !!app || self !== top); document.body.classList.toggle('canFull', !!can);   // 瀏覽器支援才放全螢幕鍵；從主畫面開啟時本來就是全螢幕
+  $('fullBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : R.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.addEventListener('fullscreenchange', () => { $('fullBtn').textContent = document.fullscreenElement ? '離開全螢幕' : '全螢幕'; }); }
 if (mob && !store.get('mob')) { opt.moveTip = false; store.set('mob', 1); }   // 手機畫面小：小地圖和動作清單預設收起來，暫停頁可以再打開
 if (opt.eco) { opt.quality = 'low'; delete opt.eco; }
 if (!Surf.WAVES[opt.wave]) opt.wave = 'point'; if (!Surf.BOARDS[opt.board]) opt.board = 'mid';

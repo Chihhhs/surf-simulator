@@ -101,6 +101,7 @@ const hudCheck = async () => { await page.evaluate(() => { const h = document.ge
   const cdp = await page.context().newCDPSession(page), T = (type, x, y, id = 1) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y, id }] });
   await test('手機趴板 HUD 不溢出、不重疊', async () => { await page.tap('#go'); await advance(0.1); must(await page.locator('#act').isVisible(), '動作鍵沒顯示'); return hudCheck(); });
   await test('手機：按住右半划水，放開起乘', async () => { await get(() => { __surf.opt.board = 'long'; __surf.opt.wave = 'point'; __surf.start(true); }); await takeoff(() => T('touchStart', 320, 600), () => T('touchEnd')); const s = await state(); must(s.state === 'stand' && !s.end, `狀態 ${s.state}，結束 ${s.end}`); });
+  await test('手機：滑了再推回原位會停，不會轉成反方向；點一下也會停', async () => { const r = [], look = async () => { await page.waitForTimeout(60); return (await get(() => Controls.touch()))[1]; }; await T('touchStart', 100, 500); for (const y of [480, 455, 430, 420]) await T('touchMove', 100, y); r.push(await look()); for (const y of [440, 460, 480, 497]) { await T('touchMove', 102, y); r.push(await look()); } for (const y of [515, 540]) await T('touchMove', 102, y); const d = await look(); await T('touchEnd'); await T('touchStart', 100, 500); await T('touchEnd'); const z = await look(); must(r[0] === -1 && r.slice(1).every(v => v === 0) && d === 1 && z === 0, JSON.stringify([r, d, z])); return JSON.stringify([r, d, z]); });
   await test('手機：左半滑動轉彎、右半上滑走板、按住蹲低', async () => {
     await T('touchStart', 100, 500); await T('touchMove', 100, 560); await T('touchEnd'); await advance(0.25); const l = -(await state()).lean, went = await get(() => Controls.touch()); await advance(0.6); must(went[1] === 1 && !(await get(() => Controls.touch()))[1], '放手後應該轉一點就停');
     await T('touchStart', 320, 600); await advance(0.4); const h = (await state()).h; await T('touchEnd');
@@ -125,7 +126,7 @@ const hudCheck = async () => { await page.evaluate(() => { const h = document.ge
     await page.context().close(); await open({ ...o, fresh: true });
     await test(`第一次下水先看說明，關閉後開始（${name}）`, async () => {
       if (o.hasTouch) {   // 手機直接開始，畫面上的提示帶著做；說明頁從「怎麼玩」打開
-        await page.click('#go'); await freeze(); await advance(0.3); must(await visible('hud') && !(await visible('help')), '手機沒有直接開始'); must((await page.textContent('#hint')).length > 3, '沒有操作提示');
+        await page.click('#go'); await freeze(); await advance(0.3); await get(() => __surf.frame(0.1)); must(await visible('hud') && !(await visible('help')), '手機沒有直接開始'); must((await page.textContent('#hint')).length > 3, '沒有操作提示');
         await get(() => __surf.start(false)); await page.click('#helpBtn'); } else await page.click('#go');
       must(await visible('help') && !(await visible('hud')), '說明沒出現');
       const r = await get(() => { const h = document.getElementById('help'); return { over: h.scrollWidth - h.clientWidth, kk: [...h.querySelectorAll('.kk')].filter(e => e.checkVisibility()).length, tk: [...h.querySelectorAll('.tk')].filter(e => e.checkVisibility()).length }; });

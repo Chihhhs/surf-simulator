@@ -14,25 +14,29 @@ const Controls = (() => {
   addEventListener('blur', clear);
 
   // ---- 觸控：左半邊滑動轉向，右半邊整片都是動作鍵 ----
-  // 滑一下轉一點，滑越長轉越多；同方向連續滑會累加，反方向滑立刻改；滑完手指不放 = 一直轉
-  // STEP 起算距離、BACK 反向幾 px 算換方向、MEM 方向看最近幾 px 的平均（手抖不會誤判）、PER 每 px 轉幾秒
-  const STEP = 10, BACK = 8, MEM = 28, PER = 0.0085, MAX = 1.1, stick = $('stick'), nub = $('nub'), act = $('act');
+  // 滑一下轉一點，滑越長轉越多；滑完手指不放 = 一直轉。方向 = 從起點指向手指：手指推回起點 = 停，推過起點才換反方向
+  // STEP 起算距離、BACK 往回幾 px 就停、REACH 起點最遠離手指幾 px（再遠就被拖著走，換方向才不用滑很長）、PER 每 px 轉幾秒
+  const STEP = 10, BACK = 12, REACH = 46, PER = 0.0085, MAX = 0.9, stick = $('stick'), nub = $('nub'), act = $('act'), dirT = $('dirT');
+  const NAME = (x, y) => y > 0.3 && x > 0.3 ? '回切' : y < -0.3 ? '往上' : y > 0.3 ? '往下' : x < 0 ? '加速' : '減速';
   function ring() {
-    const go = st.x || st.y; stick.classList.toggle('sw', !!go); act.classList.toggle('down', st.act);
+    const go = st.x || st.y; stick.classList.toggle('sw', !!go); act.classList.toggle('down', st.act); dirT.textContent = go ? NAME(st.x, st.y) : '';
     if (go) nub.style.transform = `rotate(${Math.atan2(st.y, st.x)}rad)`;
   }
-  // 方向不切成八格：離正上下左右約 12° 內當作單一方向，離 45° 約 5° 內當作斜向全開，中間平滑過渡
-  const axis = v => Math.sign(v) * clamp((Math.abs(v) - 0.2) / 0.45, 0, 1);
-  const zl = $('zoneL'), zr = $('zoneR'); let ax = 0, ay = 0, vx = 0, vy = 0, run = 0, bx = 0, by = 0;   // v：這一筆的方向；run：這一筆滑了多遠；b：正在往回滑的量
-  const aimAt = d => { const l = Math.hypot(vx, vy) || 1, ux = vx / l, uy = vy / l, p = Math.hypot(st.x, st.y); if (p && (st.x * ux + st.y * uy) / p < 0.5) st.left = 0;   // 和上一筆差超過 60°：重新算
-    Object.assign(st, { x: axis(ux), y: axis(uy), hold: true, left: Math.min(MAX, st.left + d * PER) }); ring(); };
-  zl.onpointerdown = e => { if (st.id !== null) return; setDevice(e.pointerType === 'mouse' ? 'key' : 'touch'); st.id = e.pointerId; zl.setPointerCapture(e.pointerId); ax = e.clientX; ay = e.clientY; vx = vy = run = bx = by = 0; st.hold = false; };
-  zl.onpointermove = e => { if (e.pointerId !== st.id) return; const dx = e.clientX - ax, dy = e.clientY - ay, d = Math.hypot(dx, dy); if (!d) return; ax = e.clientX; ay = e.clientY;
-    const l = Math.hypot(vx, vy), go = l ? (dx * vx + dy * vy) / l : d;                                  // go：沿著目前方向前進多少，側向的抖動不算
-    if (go < 0 || bx || by) { bx += dx; by += dy; const b = l ? (bx * vx + by * vy) / l : 0; if (b < -BACK) { vx = bx; vy = by; run = STEP; bx = by = 0; st.left = 0; return aimAt(Math.hypot(vx, vy)); } if (b < 0) return; bx = by = 0; }
-    const was = run, k = Math.min(1, MEM / (l + d)); vx = (vx + dx) * k; vy = (vy + dy) * k; run += Math.max(0, go);
-    if (run >= STEP) aimAt(was < STEP ? run : go); };
-  zl.onpointerup = zl.onpointercancel = e => { if (e.pointerId !== st.id) return; st.id = null; st.hold = false; };
+  // 拇指是繞著手掌畫弧，很難滑得筆直：離正上下左右 20° 內都算單一方向，離 45° 約 5° 內算斜向全開，中間平滑過渡
+  const axis = v => Math.sign(v) * clamp((Math.abs(v) - 0.34) / 0.3, 0, 1);
+  const zl = $('zoneL'), zr = $('zoneR'); let ox = 0, oy = 0, far = 0, moved = false, hx = 0, hy = 0, away = 0, n = 0, at = 0;   // o：起點；far：這一筆離起點最遠多少；h：這一筆真正開始的地方；away：停下後離 h 多遠（0 = 沒在往回推）；n：短時間內連滑幾筆
+  const place = () => { const W = globalThis.innerWidth || 0, Hh = globalThis.innerHeight || 0; stick.style.left = ox + 'px'; stick.style.top = Math.max(oy, Hh > W ? Hh - 138 : 0) + 'px'; };   // 圓圈跟著手指；直式時不往上蓋到提示文字
+  const halt = () => { st.x = st.y = st.left = 0; st.hold = false; ring(); };
+  zl.onpointerdown = e => { if (st.id !== null) return; setDevice(e.pointerType === 'mouse' ? 'key' : 'touch'); st.id = e.pointerId; zl.setPointerCapture(e.pointerId); ox = e.clientX; oy = e.clientY; hx = ox; hy = oy; far = away = 0; moved = st.hold = false; place(); };
+  zl.onpointermove = e => { if (e.pointerId !== st.id) return; const dx = e.clientX - ox, dy = e.clientY - oy, d = Math.hypot(dx, dy);
+    if (far && d < far - BACK) { halt(); far = 0; away = n > 2 ? 0 : Math.hypot(e.clientX - hx, e.clientY - hy); ox = e.clientX; oy = e.clientY; return; }   // 往回推：先停
+    if (away) { const h = Math.hypot(e.clientX - hx, e.clientY - hy); if (h < away) { away = Math.max(0.1, h); ox = e.clientX; oy = e.clientY; } if (h - away < 14) return; away = 0; }   // 還在推回起點的路上，或停在起點附近抖：不算新的一筆
+    if (d < (far || STEP)) return;
+    if (!far) { hx = ox; hy = oy; n = e.timeStamp - at < 900 ? n + 1 : 1; } at = e.timeStamp;   // 快速來回連滑（pump）：第三筆起一換方向就算，不必先過起點
+    const ux = dx / d, uy = dy / d, p = Math.hypot(st.x, st.y); if (p && (st.x * ux + st.y * uy) / p < 0.5) st.left = 0;   // 和上一筆差超過 60°：重新算
+    Object.assign(st, { x: axis(ux), y: axis(uy), hold: true, left: Math.min(MAX, st.left + (d - far) * PER) }); moved = true; far = Math.min(d, REACH);
+    if (d > REACH) { ox = e.clientX - ux * REACH; oy = e.clientY - uy * REACH; place(); } ring(); };
+  zl.onpointerup = zl.onpointercancel = e => { if (e.pointerId !== st.id) return; st.id = null; st.hold = false; if (!moved) halt(); stick.style.left = stick.style.top = ''; };   // 點一下 = 停
   const drain = dt => { if (!st.x && !st.y) return; st.left = Math.max(0, st.left - dt); if (!st.left && !st.hold) { st.x = st.y = 0; ring(); } };
   zr.onpointerdown = e => { if (st.rid !== null) return; setDevice(e.pointerType === 'mouse' ? 'key' : 'touch'); st.rid = e.pointerId; zr.setPointerCapture(e.pointerId); st.act = true; st.ry = e.clientY; st.swiped = false; ring(); };
   zr.onpointermove = e => { if (e.pointerId !== st.rid || st.swiped || !canStep) return; const d = e.clientY - st.ry; if (Math.abs(d) > 42) { st.swiped = true; st.act = false; st.step = d < 0 ? 1 : -1; ring(); } };
