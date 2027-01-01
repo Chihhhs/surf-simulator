@@ -38,7 +38,7 @@ const layout = sels => page.evaluate(sels => {
 }, sels);
 // HUD 直接子元素與按鈕，之後新增的 HUD 元件也會自動納入
 const HUD = ['#hud > *:not(#top):not(#ctl)', '#top > *', '#ctl > *:not([id^=zone])', '#stick'];
-const hudCheck = async () => { await page.evaluate(() => { const h = document.getElementById('hint'), e = document.getElementById('event'); if (!h.textContent) h.textContent = '快翻出浪背了，放開 ↑'; e.textContent = 'Roundhouse cutback　128°　2.4 G'; }); const r = await layout(HUD); must(!r.bad.length, r.bad.join('；')); return `${r.n} 個元素`; };
+const hudCheck = async () => { await page.evaluate(() => { const h = document.getElementById('hint'), e = document.getElementById('event'); if (!h.textContent) h.textContent = '快翻出浪背了，放開 ↑'; __surf.showMove('Roundhouse cutback　128°　2.4 G'); e.style.animation = 'none'; }); const r = await layout(HUD); must(!r.bad.length, r.bad.join('；')); return `${r.n} 個元素`; };
 
 (async () => {
   const t0 = Date.now();
@@ -124,10 +124,14 @@ const hudCheck = async () => { await page.evaluate(() => { const h = document.ge
   for (const [name, o] of [['電腦 1280×720', { viewport: { width: 1280, height: 720 } }], ['手機 390×780', { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }]]) {
     await page.context().close(); await open({ ...o, fresh: true });
     await test(`第一次下水先看說明，關閉後開始（${name}）`, async () => {
-      await page.click('#go'); must(await visible('help') && !(await visible('hud')), '說明沒出現');
+      if (o.hasTouch) {   // 手機直接開始，畫面上的提示帶著做；說明頁從「怎麼玩」打開
+        await page.click('#go'); await freeze(); await advance(0.3); must(await visible('hud') && !(await visible('help')), '手機沒有直接開始'); must((await page.textContent('#hint')).length > 3, '沒有操作提示');
+        await get(() => __surf.start(false)); await page.click('#helpBtn'); } else await page.click('#go');
+      must(await visible('help') && !(await visible('hud')), '說明沒出現');
       const r = await get(() => { const h = document.getElementById('help'); return { over: h.scrollWidth - h.clientWidth, kk: [...h.querySelectorAll('.kk')].filter(e => e.checkVisibility()).length, tk: [...h.querySelectorAll('.tk')].filter(e => e.checkVisibility()).length }; });
       must(r.over <= 0, `橫向溢出 ${r.over}`); must(o.hasTouch ? r.tk && !r.kk : r.kk && !r.tk, `裝置說明不對 ${JSON.stringify(r)}`); await page.screenshot({ path: process.env.SHOT ? `${process.env.SHOT}/help-${o.hasTouch ? 'm' : 'd'}.png` : undefined });
-      await page.click('#helpClose'); await freeze(); must(await visible('hud') && !(await visible('help')), '沒有開始'); });
+      await page.click('#helpClose'); if (o.hasTouch) await page.click('#go'); await freeze(); must(await visible('hud') && !(await visible('help')), '沒有開始'); });
+    if (o.hasTouch) await test('手機選單：第一頁放得下；更多設定可展開收起、不橫向溢出', async () => { await get(() => __surf.start(false)); const o = []; for (const [w, h] of [[390, 780], [320, 568], [667, 375], [844, 390]]) { await page.setViewportSize({ width: w, height: h }); const m = () => get(() => { const e = document.getElementById('menu'); return [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth, [...e.querySelectorAll('#boards b,#waves b')].filter(b => b.scrollWidth > b.parentNode.clientWidth).length]; }); const a = await m(); await page.click('#moreBtn'); must(await page.locator('#quality').isVisible(), '設定沒展開'); const b = await m(); await page.click('#moreBtn'); must(!(await page.locator('#quality').isVisible()), '設定沒收起'); o.push([w, a, b]); } await page.setViewportSize({ width: 390, height: 780 }); await page.click('#go'); await freeze(); must(o.every(([, a, b]) => a[0] <= 0 && a[1] <= 0 && !a[2] && b[1] <= 0), JSON.stringify(o)); return JSON.stringify(o); });
     await test(`暫停時看說明，Esc 關閉後仍在暫停；第二次下水不再出現（${name}）`, async () => {
       await get(() => __surf.pause(false)); await page.click('#pauseBtn'); await page.click('#helpBtn2'); must(await visible('help'), '沒打開'); await page.keyboard.press('Escape'); must(!(await visible('help')) && await visible('pause'), 'Esc 行為不對');
       await page.click('#quit'); await page.click('#go'); await freeze(); must(!(await visible('help')) && await visible('hud'), '又跳出說明'); });

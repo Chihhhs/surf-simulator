@@ -48,6 +48,18 @@ h3{margin:0 0 4px;font-size:22px;line-height:1.2}#bookList dl{display:grid;grid-
 body:not([data-device=touch]) .tk,body[data-device=touch] .kk{display:none}
 body[data-device=touch] #hint{bottom:184px}body[data-device=touch] #now{bottom:auto;top:104px;width:176px}body[data-device=touch] #map{height:74px}body[data-device=touch] #ready li{font-size:0}body[data-device=touch] #ready b{font-size:15px}
 @media(max-height:480px){body[data-device=touch] #hint{bottom:16px}#stick,#act{scale:.86}#ready{display:none}#event{top:36%}#win{left:auto;right:176px;transform:none;top:12px;width:min(390px,calc(100% - 460px));padding:8px 12px}#winCue{display:none}#win b{font-size:19px}#win ul{font-size:13px;line-height:1.35}#winBar{margin:5px 0 2px}#win:not([hidden])~#now{display:none}}
+#numS,#moreBtn{display:none}
+.mob #numS{display:block}.mob.noMove #nums div:nth-child(n+3){display:none}.mob #moreBtn{display:block}
+.mob #menu{width:100%;background:linear-gradient(#04262f00 48%,#04262fd9 72%,#04262ff2);padding:max(26px,env(safe-area-inset-top)) 18px 0;gap:12px}.mob #menu h1{font-size:40px;text-shadow:0 2px 4px #04262f80,0 2px 22px #04262fb0;margin-bottom:auto}
+.mob #menu.more{background:#04262ff2}.mob #menu:not(.more) .adv{display:none}.mob #menu:not(.more) legend{position:absolute;clip-path:inset(50%)}
+.mob #menu .pick button{text-align:center;background:#04262f8c;padding:9px 4px}.mob #menu .pick button[aria-pressed=true]{background:var(--ink)}.mob #waves b{font-size:17px}.mob #boards{grid-template-columns:repeat(4,1fr)}.mob #boards b{font-size:clamp(11.5px,3.45vw,14px);white-space:nowrap}.mob #boards button{padding:9px 0;min-width:0}.mob #waves{grid-template-columns:repeat(3,1fr)}.mob button{-webkit-tap-highlight-color:transparent}.mob .more #start{background:#04262f}
+.mob #start{margin:0 -18px;padding:10px 18px max(18px,env(safe-area-inset-bottom));bottom:0;background:#04262ff2;display:grid;grid-template-columns:repeat(3,1fr)}.mob #go{grid-column:1/-1;font-size:24px;min-height:64px;border-radius:12px}.mob #start button:not(.go){font-size:15px;padding:8px 4px}
+.mob #act{width:112px;height:112px;font-size:17px;background:#04262f59;border-color:#ffffff80}.mob #stick{border-color:#ffffff73}.mob[data-calm] #stick{opacity:.35}.mob[data-calm] #act:not(.hot):not(.down){opacity:.5}#stick,#act{transition:opacity .6s}
+.mob #event{top:15%;font-size:18px;line-height:1.35;white-space:pre-line}.mob #event::first-line{font-size:38px}.mob #event{text-shadow:0 0 2px #04262f,0 0 5px #04262f,0 2px 14px #04262f}.mob #event.g1{color:#ffd23f}.mob #event.g2{color:#ff8f6b}.mob #event.pop{animation:pop .32s cubic-bezier(.2,1.5,.4,1)}@keyframes pop{from{transform:scale(.55);opacity:0}}
+@media(prefers-reduced-motion:reduce){.mob #event.pop{animation:none}}
+.mob #event.long::first-line{font-size:25px}.mob #nums{text-shadow:0 1px 3px #04262f,0 1px 10px #04262f}.mob #top button{background:#04262f66}
+@media(orientation:landscape){.mob #menu{background:linear-gradient(#04262f00 20%,#04262fe6 78%)}.mob #menu.more{background:#04262ff2}.mob #menu:not(.more){display:grid;grid-template-columns:3fr 4fr;grid-template-rows:1fr auto auto;gap:10px}.mob #menu[hidden]{display:none}.mob #menu:not(.more) h1,.mob #menu:not(.more) #start{grid-column:1/-1}.mob #start{grid-template-columns:2fr 1fr 1fr 1fr;padding-top:6px;background:none}.mob .more #start{background:#04262f}.mob #go{grid-column:auto;min-height:54px}.mob #event{top:10%}}
+.mob #hud:has(#legend:not([hidden])) #event{top:max(22%,172px)}.mob #hud:has(#win:not([hidden])) #event{top:auto;bottom:max(232px,30%)}@media(orientation:landscape){.mob #hud:has(#win:not([hidden])) #event{top:112px;bottom:auto;left:22px;right:auto;text-align:left}}
 .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:#04262ff2;padding:26px;border-radius:10px;display:grid;gap:16px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#rScore{font:600 76px/.9 "Saira Condensed","Arial Narrow",sans-serif}
 #rStats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0}#rStats dt{font-size:14px;opacity:.8}#rStats dd{margin:0;font-weight:800;font-size:18px}
@@ -55,16 +67,16 @@ body[data-device=touch] #hint{bottom:184px}body[data-device=touch] #now{bottom:a
 #load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:#0b4a55;gap:8px}
 </style></head><body>
 <canvas id="view" aria-label="衝浪場景"></canvas>
-<section id="menu" hidden><h1>衝浪模擬器</h1><p>你和板子的動作都由重力、水流、滑行升力和板鰭側力算出來。</p>
-<fieldset><legend>浪</legend><div class="pick" id="waves"></div><p class="info" id="waveInfo"></p><label for="rndWave"><input type="checkbox" id="rndWave">隨機浪況：每道浪都不一樣</label><label for="evOn"><input type="checkbox" id="evOn">滑行中浪況會突然改變</label></fieldset>
-<fieldset><legend>板型</legend><div class="pick" id="boards"></div><p class="info" id="boardInfo"></p></fieldset>
-<fieldset id="lvBox"><legend>浪況變化的反應時間</legend><div class="pick lv" id="levels"><button data-level="easy">充裕</button><button data-level="normal">一般</button><button data-level="hard">很短</button></div></fieldset>
-<div><label for="assist"><input type="checkbox" id="assist">平衡輔助：放開方向鍵時自動守住高度（關掉是進階難度）</label><label for="force"><input type="checkbox" id="force">顯示受力箭頭</label><label for="moveTip"><input type="checkbox" id="moveTip">動作提示：左下角顯示現在能做的動作和小地圖</label><label for="tip"><input type="checkbox" id="tip">操作提示：滑行時在下方顯示文字</label></div>
-<fieldset><legend>衝浪板花紋</legend><div class="pick" id="designs"></div><p class="info">左邊是板面，右邊是板底。</p></fieldset>
-<fieldset><legend>衝浪褲</legend><div class="pick" id="shorts"><button data-shorts="hibiscus"><i></i>扶桑花</button><button data-shorts="palm"><i></i>棕櫚葉</button><button data-shorts="stripe"><i></i>條紋</button><button data-shorts="wave"><i></i>海浪紋</button></div></fieldset>
-<fieldset><legend>畫質</legend><div class="pick lv" id="quality"><button data-q="low">省電</button><button data-q="mid">標準</button><button data-q="high">高</button></div><p class="info">省電是 30 fps。高畫質的海面更細緻，顯示卡負擔較重。</p></fieldset>
-<div class="row" id="start"><button class="go" id="go">下水</button><button id="helpBtn">怎麼玩</button><button id="bookBtn">動作手冊</button></div></section>
-<div id="hud" hidden><div id="nums"><div><b id="spd">0</b>km/h</div><div><b id="gs">1.0</b>G 力</div><div><b id="dst">0</b>m 到崩潰點</div></div><div id="legend"></div>
+<section id="menu" hidden><h1>衝浪模擬器</h1><p class="adv">你和板子的動作都由重力、水流、滑行升力和板鰭側力算出來。</p>
+<fieldset id="fW"><legend>浪</legend><div class="pick" id="waves"></div><p class="info adv" id="waveInfo"></p><label class="adv" for="rndWave"><input type="checkbox" id="rndWave">隨機浪況：每道浪都不一樣</label><label class="adv" for="evOn"><input type="checkbox" id="evOn">滑行中浪況會突然改變</label></fieldset>
+<fieldset id="fB"><legend>板型</legend><div class="pick" id="boards"></div><p class="info adv" id="boardInfo"></p></fieldset>
+<fieldset class="adv" id="lvBox"><legend>浪況變化的反應時間</legend><div class="pick lv" id="levels"><button data-level="easy">充裕</button><button data-level="normal">一般</button><button data-level="hard">很短</button></div></fieldset>
+<div class="adv"><label for="assist"><input type="checkbox" id="assist">平衡輔助：放開方向鍵時自動守住高度（關掉是進階難度）</label><label for="force"><input type="checkbox" id="force">顯示受力箭頭</label><label for="moveTip"><input type="checkbox" id="moveTip">動作提示：左側顯示現在能做的動作和小地圖</label><label for="tip"><input type="checkbox" id="tip">操作提示：滑行時在下方顯示文字</label></div>
+<fieldset class="adv"><legend>衝浪板花紋</legend><div class="pick" id="designs"></div><p class="info">左邊是板面，右邊是板底。</p></fieldset>
+<fieldset class="adv"><legend>衝浪褲</legend><div class="pick" id="shorts"><button data-shorts="hibiscus"><i></i>扶桑花</button><button data-shorts="palm"><i></i>棕櫚葉</button><button data-shorts="stripe"><i></i>條紋</button><button data-shorts="wave"><i></i>海浪紋</button></div></fieldset>
+<fieldset class="adv"><legend>畫質</legend><div class="pick lv" id="quality"><button data-q="low">省電</button><button data-q="mid">標準</button><button data-q="high">高</button></div><p class="info">省電是 30 fps。高畫質的海面更細緻，顯示卡負擔較重。</p></fieldset>
+<div class="row" id="start"><button class="go" id="go">下水</button><button id="helpBtn">怎麼玩</button><button id="bookBtn">動作手冊</button><button id="moreBtn" aria-expanded="false">更多設定</button></div></section>
+<div id="hud" hidden><div id="nums"><div><b id="spd">0</b>km/h</div><div id="numS"><b id="sco">0.0</b>分</div><div><b id="gs">1.0</b>G 力</div><div><b id="dst">0</b>m 到崩潰點</div></div><div id="legend"></div>
 <div id="top"><button id="camBtn">鏡頭</button><button id="pauseBtn">暫停</button></div><div id="event" aria-live="polite"></div><div id="hint" aria-live="polite"></div>
 <div id="win" hidden aria-live="assertive"><b id="winName"></b><span id="winCue"></span><div id="winBar"><i></i></div><ul id="winOpt"></ul></div>
 <div id="now" hidden><ul id="ready"></ul><canvas id="map" aria-label="你在浪面上的位置"></canvas><p><span>浪肩</span><span>白浪</span></p></div>

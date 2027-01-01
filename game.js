@@ -12,8 +12,8 @@ const NOISE = `
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
-vec3 sky(vec3 d,vec3 sun){float h=max(d.y,0.),s=max(dot(d,sun),0.);vec3 c=mix(vec3(.62,.74,.80),vec3(.20,.47,.76),pow(smoothstep(0.,.42,h),.7));
- c=mix(c,vec3(.06,.23,.52),smoothstep(.3,1.,h));c=mix(c,vec3(.98,.78,.56),(.30+.5*pow(s,3.))*exp(-h*7.));c+=vec3(1.,.70,.38)*(pow(s,8.)*.22+pow(s,70.)*.8);return c;}`;
+vec3 sky(vec3 d,vec3 sun){float h=max(d.y,0.),s=max(dot(d,sun),0.);vec3 c=mix(vec3(.50,.74,.90),vec3(.13,.44,.84),pow(smoothstep(0.,.42,h),.7));
+ c=mix(c,vec3(.06,.23,.52),smoothstep(.3,1.,h));c=mix(c,vec3(1.,.80,.56),(.10+.55*pow(s,4.))*exp(-h*9.));c+=vec3(1.,.70,.38)*(pow(s,10.)*.07+pow(s,70.)*.8);return c;}`;
 
 // 雜訊預先算成一張可無縫拼接的貼圖：r = 高度，gb = 斜率。原本每個像素要現算 48 次 noise，現在只查 6 次貼圖；
 // mipmap 也會自動把遠處的波紋平均掉，減少閃爍。
@@ -36,10 +36,10 @@ const TEX = `uniform sampler2D nt;float tf(vec2 p){return texture2D(nt,p*.0625).
 const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, nt: { value: noiseTex } },
   vertexShader: `varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader: `varying vec3 d;uniform vec3 sun;${NOISE}${TEX}void main(){vec3 n=normalize(d);vec3 c=sky(n,sun);
-   if(n.y>.015){vec2 p=n.xz/(n.y+.16)*1.15;float a=tf(p*vec2(.55,1.1)+3.),b=tf(p*vec2(1.7,2.9)+a*1.5),q=a*.68+b*.32,k=smoothstep(.50,.68,q);
+   if(n.y>.015){vec2 p=n.xz/(n.y+.16)*1.15;float a=tf(p*vec2(.55,1.1)+3.),b=tf(p*vec2(1.7,2.9)+a*1.5),q=a*.68+b*.32,k=smoothstep(.54,.72,q);
     float lit=smoothstep(.0,.16,q-tf((p+sun.xz*.35)*vec2(.55,1.1)+3.)*.68-.17),s=max(dot(n,sun),0.);
     vec3 cl=mix(vec3(.60,.67,.75),vec3(1.12,1.04,.94),lit*.75+.25*(1.-k))+vec3(1.,.75,.45)*pow(s,10.)*.5;c=mix(c,cl,k*.88*smoothstep(.015,.16,n.y));}
-   c+=vec3(1.,.9,.7)*smoothstep(.9994,.9998,dot(n,sun))*8.;gl_FragColor=vec4(c,1.);
+   c+=vec3(1.,.9,.7)*smoothstep(.9994,.9998,dot(n,sun))*8.;c=max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.18),0.);gl_FragColor=vec4(c,1.);
    #include <tonemapping_fragment>
    #include <encodings_fragment>
   }` });
@@ -77,9 +77,9 @@ const water = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: U, ex
    float h=clamp(P.y/(H*max(amp,.2)),0.,1.);
    // 水色取自真實照片：浪壁是偏灰的瓶綠色，越接近浪頂水越薄、越透光；浪底深而帶藍
    float murk=tf(L*vec2(.18,.3)+7.),thin=pow(smoothstep(.45,1.02,h),1.6);
-   vec3 body=mix(vec3(.008,.040,.060),vec3(.019,.088,.088),smoothstep(-.02,.55,h));body*=.70+.62*murk;
+   vec3 body=mix(vec3(.006,.048,.082),vec3(.015,.108,.112),smoothstep(-.02,.55,h));body*=.70+.62*murk;
    float back=pow(max(dot(-V,normalize(sun*vec3(1.,.4,1.))),0.),2.);
-   body+=vec3(.075,.25,.20)*thin*(.30+.95*back)*(1.-.40*smoothstep(.3,.8,tf(L*vec2(.5,1.3))));
+   body+=vec3(.060,.32,.27)*thin*(.38+1.05*back)*(1.-.40*smoothstep(.3,.8,tf(L*vec2(.5,1.3))));
    body*=.72+.55*max(dot(m,sun),0.);
    // 細波紋朝天的一面亮、朝下的一面暗：正對鏡頭的浪壁幾乎不反射天空，紋理要靠這個才看得到
    #ifndef LQ
@@ -115,7 +115,7 @@ const water = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: U, ex
     float cq=nr*max(cue.x,cue.y),wd=max(.05+.15*cq+.13*tf(vec2(L.y*1.9,time*.6))*(1.-cq),fw*1.6),ln=(1.-smoothstep(wd*.35,wd,abs(Hh+.02)))*e,br=smoothstep(.42,.60,tf(vec2(L.y*.55,3.+time*.12))*.65+f2*.45);
     c=mix(c,vec3(.93,.97,.97),ln*(.10+.80*br*smoothstep(.2,.55,f2+.04)));
     c=mix(c,mix(vec3(1.,.66,.08),vec3(1.,.13,.04),cue.y),min(1.,ln*1.5)*nr*max(cue.x,cue.y));}
-   c=mix(c,sky(normalize(vec3(-V.x,.015,-V.z)),sun),1.-exp(-max(dist-60.,0.)*.0011));
+   c=mix(c,sky(normalize(vec3(-V.x,.015,-V.z)),sun),1.-exp(-max(dist-60.,0.)*.0011));c=max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.18),0.);
    gl_FragColor=vec4(c,1.);
    #include <tonemapping_fragment>
    #include <encodings_fragment>
@@ -236,8 +236,8 @@ function stepSpray(sim, dt) {
   // 甩尾的水扇：板尾外側的水被板邊鏟起，往轉彎的外側、往上甩成一片
   const om = Math.abs(sim.om); fan = sim.contact && !sim.end && sim.state === 'stand' ? smooth(1.1, 2.4, om) * smooth(4 - 1.5 * whipK, 8 - 2 * whipK, sim.Vr) * smooth(0.25, 0.7, sim.rev ? 0.6 : Math.max(Math.abs(sim.lean), 0.75 * (sim.whip || 0))) : 0;
   if (fan > 0.02) { const f = sim.f, n = sim.n, r = cross(f, n), sg = -Math.sign(dot(sim.F.fin, r)) || 1, hi = smooth(1.3, 0.5, sim.u * w.kf);   // 越靠近浪唇甩得越高
-    for (let i = rate((3000 + 4000 * whipK) * fan); i--;) { const a = Math.random(), e = Math.sqrt(Math.random()), mist = Math.random() < 0.09, b = add(add(add(sim.p, f, -sim.b.L * (0.18 + 0.3 * a)), r, sg * sim.b.W * 0.42), n, 0.04), g = (2.2 + 3.6 * e) * (0.6 + 0.4 * fan) * (1 + 0.3 * whipK);
-      const vel = add(add(add(mul(r, sg * g), n, 0.8 + 1.5 * e), [0, 1, 0], (1.2 + 3.4 * e) * (0.55 + 0.45 * hi)), f, -0.6 + 2.2 * a), q = add(vel, sim.v, 0.6); spray(b[0] + rnd(0.05), b[1] + rnd(0.04), b[2] + rnd(0.05), q[0] + rnd(0.35), q[1] + rnd(0.35), q[2] + rnd(0.35), mist ? 0.16 + Math.random() * 0.2 : 0.016 + Math.random() ** 2 * 0.05, 0.55 + Math.random() * 0.6); } }
+    for (let i = rate((3000 + 4000 * whipK) * fan); i--;) { const a = Math.random(), e = Math.sqrt(Math.random()), mist = Math.random() < 0.15, b = add(add(add(sim.p, f, -sim.b.L * (0.18 + 0.3 * a)), r, sg * sim.b.W * 0.42), n, 0.04), g = (2.2 + 3.6 * e) * (0.6 + 0.4 * fan) * (1 + 0.3 * whipK);
+      const vel = add(add(add(mul(r, sg * g), n, 0.8 + 1.5 * e), [0, 1, 0], (1.2 + 3.4 * e) * (0.55 + 0.45 * hi)), f, (a - 0.62) * (3 + 3.4 * e)), q = add(vel, sim.v, 0.6); spray(b[0] + rnd(0.05), b[1] + rnd(0.04), b[2] + rnd(0.05), q[0] + rnd(0.35), q[1] + rnd(0.35), q[2] + rnd(0.35), mist ? 0.16 + Math.random() * 0.26 : 0.016 + Math.random() ** 2 * 0.065, 0.55 + Math.random() * 0.6); } }
   for (let i = 0; i < PN; i++) { if (pl[i] <= 0) { pa[i * 2 + 1] = 0; continue; } pl[i] -= dt; const j = i * 3; pv[j + 1] -= 9.81 * dt; pp[j] += pv[j] * dt; pp[j + 1] += pv[j + 1] * dt; pp[j + 2] += pv[j + 2] * dt; const q = Math.max(0, pl[i] / pL[i]); pa[i * 2 + 1] = Math.min(1, q * 1.6) * (pa[i * 2] > 0.14 ? 0.26 : 0.95); pa[i * 2] *= 1 + dt * (pa[i * 2] > 0.14 ? 1.1 : 0.25); }
   pg.attributes.position.needsUpdate = pg.attributes.a.needsUpdate = pg.attributes.v.needsUpdate = true;
 }
@@ -635,14 +635,14 @@ function camera(sim, dt) {
     if (camMode === 1) { P = [p[0] + 15, 1.7 + w.H * 0.4, p[2] + 7]; L = [p[0] - 0.5, p[1] + 0.5, p[2]]; fov = 38; }
     else {   // 趴板的鏡頭在 1.1 秒內滑到站立的鏡頭；板頭指回白浪時改看右邊；深進管時移到管口前方往裡看，人才不會被浪唇蓋住
       const k = camK.k, d = camK.tube, q = smooth(0, 1, camK.up), lead = lerp(k * (narrow ? 1.5 : 2.4), narrow ? -0.3 : -0.9, camK.back);
-      P = lerpA([p[0] + 3.4, p[1] + 1.7, p[2] - 4.4], [p[0] + lerp(lerp(5.8, 4.3, k), 2.6, d), Math.max(p[1] * 0.55 + 1.5 - 0.5 * d, 1.1) + (narrow ? 1.6 : 1.4) * camK.top, p[2] + lerp(lerp(2.2, -4.6, k), 6.6, d)], q);
-      L = lerpA([p[0] - 1.6, p[1] + 0.8, p[2] + 1.5], [p[0] - 0.4, p[1] * 0.85 + 0.65, p[2] + lead], q);
+      P = lerpA([p[0] + 3.4, p[1] + 1.7, p[2] - 4.4], [p[0] + lerp(lerp(5.8, 4.3, k), 2.6, d), Math.max(p[1] * 0.55 + 1.5 - 0.5 * d, 1.1) + (narrow ? 1.6 : 1.4) * camK.top, p[2] + lerp(lerp(2.2, -4.6, k), 6.6, d)], q); if (mob) P[1] -= 0.55 * q * (1 - d) * (1 - camK.top);
+      L = lerpA([p[0] - 1.6, p[1] + 0.8, p[2] + 1.5], [p[0] - 0.4, p[1] * 0.85 + 0.65, p[2] + lead], q); if (mob) L[1] -= mode === 'menu' ? (narrow ? 2.3 : 1.5) : narrow ? 0.6 * q * (1 - d) : 0;   // 直式：天空少一點、浪多一點；選單時把人移到按鈕上方
     }
     if (dbgView) [P, L, fov] = dbgView;
     P[1] = Math.max(P[1], surfaceY(w, P[0], P[2]) + 0.5);
   }
   if (sim.inFoam && !sim.end) { const k = sim.inFoam * (0.04 + 0.1 * sim.foam); P[1] += k * Math.sin(T * 23); L[0] += k * Math.sin(T * 19 + 1); }   // 白浪推撞的晃動
-  if (narrow && camMode !== 2) fov += 14;
+  if (narrow && camMode === 1) fov += 14; else if (camMode === 0) fov += (narrow ? 6 : 0) + 7 * smooth(8, 14, sim.Vr);   // 越快視野越開，才有速度感
   if (camMode === 2) { camP.set(...P); camT.lerp(V3(L), ez(16)); }
   else for (let i = 0; i < 3; i++) { const v = sim.end ? 0 : sim.v[i] * (i === 1 ? 0.6 : 1), a = camS[i], b = camS[i + 3]; if (camInit) { a.x = P[i]; b.x = L[i]; a.v = b.v = v; } camP.setComponent(i, sprung(a, P[i], 7, dt, v)); camT.setComponent(i, sprung(b, L[i], 12, dt, v)); }
   camInit = false;
@@ -665,6 +665,8 @@ function audio() {
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('surf.' + k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('surf.' + k, JSON.stringify(v)); } catch (e) {} } };
 const opt = Object.assign({ wave: 'point', board: 'mid', assist: true, force: false, mute: false, events: true, level: 'easy', rndWave: false, quality: 'mid', shorts: 'hibiscus', design: 'plain', moveTip: true, tip: true }, store.get('opt'));
 if (store.get('ctl') !== 2) { opt.level = 'easy'; opt.assist = true; store.set('ctl', 2); store.set('seen', null); }   // 操作改版：重看一次說明，並從容易的設定開始
+const mob = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('mob', mob);
+if (mob && !store.get('mob')) { opt.moveTip = false; store.set('mob', 1); }   // 手機畫面小：小地圖和動作清單預設收起來，暫停頁可以再打開
 if (opt.eco) { opt.quality = 'low'; delete opt.eco; }
 if (!Surf.WAVES[opt.wave]) opt.wave = 'point'; if (!Surf.BOARDS[opt.board]) opt.board = 'mid';
 let sim, mode = 'menu', fallT = 0, endT = 0, resAt = 0, paused = false, best = store.get('best') || {}, evT = 0, p0;
@@ -701,7 +703,8 @@ const help = then => { const from = document.activeElement; $('helpClose').textC
   $('helpClose').onclick = () => { $('help').hidden = true; store.set('seen', 1); if (then) then(); else if (from) from.focus(); }; };
 addEventListener('keydown', e => { if ($('help').hidden) return; e.stopImmediatePropagation(); if (e.code === 'Escape') { $('help').hidden = true; } }, true);
 $('helpBtn').onclick = $('helpBtn2').onclick = () => help();
-$('go').onclick = () => store.get('seen') ? start(true) : help(() => start(true)); $('again').onclick = () => start(true); $('back').onclick = $('quit').onclick = () => start(false);
+$('moreBtn').onclick = () => { const on = $('menu').classList.toggle('more'); $('moreBtn').textContent = on ? '收起設定' : '更多設定'; $('moreBtn').setAttribute('aria-expanded', on); $('menu').scrollTop = 0; };
+$('go').onclick = () => mob || store.get('seen') ? start(true) : help(() => start(true)); $('again').onclick = () => start(true); $('back').onclick = $('quit').onclick = () => start(false);
 $('resume').onclick = () => { paused = false; $('pause').hidden = true; ac?.resume(); document.activeElement?.blur?.(); }; $('camBtn').onclick = () => { camMode = camMode === 2 ? 0 : 2; camInit = true; }; $('pauseBtn').onclick = () => { if (mode === 'play' && !sim.end) { paused = true; $('pause').hidden = false; ac?.suspend(); $('resume').focus({ preventScroll: true }); } };
 // 落水動畫中按一下就看結果；結果頁按 Space 或 Enter 直接再來一道。按住不放的 Space 不算，才不會跳過結果
 const skip = () => { if (mode === 'play' && sim.end && endT > 0.35) { result(); return true; } }; $('ctl').addEventListener('pointerdown', skip);
@@ -728,6 +731,7 @@ function walkTip() {
   return q.cue === 'fwd' ? (i || !sim.moves.cross && sim.t - q.since < 3 ? '站得住，用 E 往前走' : '') : i && y ? `先別往前：${y[0]}${y[1]}` : '';
 }
 const AIR = { far: 'Air reverse：先按 → 等白浪靠近', ready: 'Air 1：按住 Space，再按住 ↓', climb: 'Air 2：Space 不放，改按住 ↑', slow: '速度不夠飛，先按住 ← 加速', go: '現在放開 Space，按住 ←', turn: '現在按住 ← 轉', spin: '轉起來了，等板尾落水', ride: '落水了，順著滑轉回來' };
+const showMove = e => { const el = $('event'); el.textContent = mob ? e.replace('　', '\n') : e; el.className = e.includes('完美') ? 'g2' : e.includes('漂亮') ? 'g1' : ''; if (mob) { el.classList.toggle('long', e.split('　')[0].length > 12); void el.offsetWidth; el.classList.add('pop'); } };
 const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };   // 內容沒變就不動 DOM
 function coach() {
   if (sim.tips.length) { tipS = sim.tips.pop(); sim.tips.length = 0; tipT = sim.t + 2.8; } if (opt.tip && sim.t < tipT && !(sim.p[2] < 1.5) && sim.cue.x < 0.6 && sim.cue.y < 0.55 && sim.walkCue.cue !== 'back' && !/go|turn|climb|spin/.test(sim.airCue)) return tipS;   // 差一點就做成的提示
@@ -807,10 +811,10 @@ function frame(dt) {
   drawRider(sim, dt); stepWake(sim, dt); stepSpray(sim, dt); camera(sim, dt); renderer.render(scene, cam);
   if (gRoar) { const d = 1 / (1 + Math.max(0, sim.p[2]) * 0.06 + Math.max(0, sim.u) * 0.05); gRoar.gain.value += ((demo ? 0.35 : 1.1) * d * w.amp * (sim.inTube ? 1.5 : 1) - gRoar.gain.value) * 0.05; gHiss.gain.value += ((demo || sim.end ? 0.02 : clamp(sim.Vr / 14, 0, 1) * (sim.contact ? 0.16 : 0.02) + clamp(sim.g - 1.2, 0, 2) * 0.08 + fan * 0.22) - gHiss.gain.value) * 0.12; }
   if (mode === 'play' && (hudT += dt) > 0.08) { hudT = 0;
-    const V = sim.worldV; txt('spd', (Math.hypot(V[0], V[2]) * 3.6).toFixed(0)); $('spd').classList.toggle('up', sim.push > 0.3 || sim.pumpT < 0.4); txt('gs', sim.contact ? sim.g.toFixed(1) : '0.0'); txt('dst', sim.p[2] > 0 ? sim.p[2].toFixed(0) : '0'); txt('hint', Controls.say(hint())); $('hint').classList.toggle('hot', Controls.ready(sim)); Controls.label(sim);
+    const V = sim.worldV; txt('spd', (Math.hypot(V[0], V[2]) * 3.6).toFixed(0)); $('spd').classList.toggle('up', sim.push > 0.3 || sim.pumpT < 0.4); txt('gs', sim.contact ? sim.g.toFixed(1) : '0.0'); txt('dst', sim.p[2] > 0 ? sim.p[2].toFixed(0) : '0'); if (mob) { txt('sco', sim.score().toFixed(1)); const calm = sim.stats.time > 8; if (calm !== 'calm' in document.body.dataset) calm ? document.body.dataset.calm = '' : delete document.body.dataset.calm; } txt('hint', Controls.say(hint())); $('hint').classList.toggle('hot', Controls.ready(sim)); Controls.label(sim);
     if (!sim.contact || sim.rev) { if (/^\S+ turn/.test($('event').textContent)) evT = 0; if (sim.events.some(e => /^Air/.test(e))) while (!/^Air/.test(sim.events[0])) sim.events.shift(); }   // 空中不讓前一招的字擋住人
-    if (sim.events.length && evT < 0.8 && (sim.contact || sim.airT < 0.1)) { const e = sim.events.shift(); $('event').textContent = e; $('event').className = e.includes('完美') ? 'g2' : e.includes('漂亮') ? 'g1' : ''; evT = 1.6; } else if (sim.stats.tubeNow > 0.3 && !sim.events.length) { $('event').textContent = `管內 ${sim.stats.tubeNow.toFixed(1)} 秒`; evT = 0.6; } else if ((evT -= 0.08) < 0) txt('event', ''); }
+    if (sim.events.length && evT < 0.8 && (sim.contact || sim.airT < 0.1)) { const e = sim.events.shift(); showMove(e); if (mob) { navigator.vibrate?.(e.includes('完美') ? [25, 40, 45] : 22); } evT = 1.6; } else if (sim.stats.tubeNow > 0.3 && !sim.events.length) { $('event').textContent = `管內 ${sim.stats.tubeNow.toFixed(1)} 秒`; evT = 0.6; } else if ((evT -= 0.08) < 0) txt('event', ''); }
 }
 start(false); $('load').remove(); requestAnimationFrame(tick);
-window.__surf = { renderer, scene, parts: { walkM, sty, stepWake, stepSpray, drawRider, camera }, stepOnly: dt => { if (!sim.end) sim.step(dt, Controls.read(sim, dt)); }, keys: Controls.keys, get sim() { return sim; }, start, frame, opt, adapt, get pr() { return [pr, prMin(), prMax(), ease]; }, get fan() { return fan; }, cam: m => { camMode = m; camInit = true; }, pause: v => { paused = v; }, get last() { return last_; }, view: v => { dbgView = v; camInit = true; }, sty };
+window.__surf = { showMove, renderer, scene, parts: { walkM, sty, stepWake, stepSpray, drawRider, camera }, stepOnly: dt => { if (!sim.end) sim.step(dt, Controls.read(sim, dt)); }, keys: Controls.keys, get sim() { return sim; }, start, frame, opt, adapt, get pr() { return [pr, prMin(), prMax(), ease]; }, get fan() { return fan; }, cam: m => { camMode = m; camInit = true; }, pause: v => { paused = v; }, get last() { return last_; }, view: v => { dbgView = v; camInit = true; }, sty };
 }
