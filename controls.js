@@ -16,9 +16,10 @@ const Controls = (() => {
   // ---- 觸控：左半邊滑動轉向，右半邊整片都是動作鍵 ----
   /* 滑一下，板頭就往那個方向轉一點（滑越長轉越多），然後停在那個角度；手指停著不會繼續轉。
    * T：要求的板頭角度（度，0 沿浪壁 = 畫面左、90 = 朝浪底 = 下、-90 = 朝浪頂 = 上、180 = 指回白浪 = 右）；sp：-1 加速、1 減速，spT 剩幾秒
-   * LEASH：參考點被手指拖著走，手指離它超過這麼多才算有動，手抖和停著不算；GAIN：每滑 1 px 轉幾度（往上的角度範圍小，打八折） */
-  const LEASH = 8, GAIN = 0.95, stick = $('stick'), nub = $('nub'), act = $('act'), dirT = $('dirT');
-  const zl = $('zoneL'), zr = $('zoneR'), sw = { T: 0, sp: 0, spT: 0, sec: '', len: 0, net: 0, at: -9, dir: 0, q: [], air: false }; let ox = 0, oy = 0, far = false;
+   * LEASH：參考點被手指拖著走，手指離它超過這麼多才算有動，手抖和停著不算；GAIN：每滑 1 px 轉幾度（往上的角度範圍小，打八折）
+   * BOOST：同一筆每多滑這麼多 px，轉速就多一倍 GAIN。短滑可以微調，滑 50 px 就轉得到做動作的角度；手指停過 0.15 秒就從慢的重新算 */
+  const LEASH = 8, GAIN = 0.95, BOOST = 28, stick = $('stick'), nub = $('nub'), act = $('act'), dirT = $('dirT');
+  const zl = $('zoneL'), zr = $('zoneR'), sw = { T: 0, sp: 0, spT: 0, sec: '', len: 0, run: 0, net: 0, at: -9, dir: 0, q: [], air: false }; let ox = 0, oy = 0, far = false;
   const level = () => Object.assign(sw, { T: 0, sp: 0, spT: 0, sec: '', len: 0, dir: 0 });
   function ring() {
     const { T, sp } = sw, go = !!T || !!sp; stick.classList.toggle('sw', go); act.classList.toggle('down', st.act); if (!go && st.id === null) stick.style.left = stick.style.top = '';
@@ -36,8 +37,8 @@ const Controls = (() => {
   function swipe(s, p, d) {   // net：這一筆比起點往右多少。往左滑完推回起點只算減速，不會變成回切
     const sec = sector(p), turnTo = (goal, k) => {
       const dir = Math.sign(goal - sw.T), g = s.ang || 0, l = clamp(s.lv || 0, -0.2, 0.9), a = clamp((g > 1.57 ? g : (g - l) / (1 + (g < l ? l / 1.22 : -l / 1.57))) * 57.3, -70, 175); if (sec !== sw.sec && dir && s.contact) sw.T = dir > 0 ? Math.min(goal, Math.max(sw.T, a)) : Math.max(goal, Math.min(sw.T, a));   // 新的一筆或換方向：從板頭現在的角度接著轉
-      const n = Math.min(d * k, Math.abs(goal - sw.T)); sw.T += dir * n; return d - n / k; };
-    if (sec !== sw.sec) sw.len = 0; sw.len += d; sw.net -= Math.cos(p / 57.3) * d; sw.at = s.t; const back = sw.T > 100 ? 2.2 : 1;
+      k *= 1 + (sw.run - d / 2) / BOOST; const n = Math.min(d * k, Math.abs(goal - sw.T)); sw.T += dir * n; return d - n / k; };
+    if (sec !== sw.sec) sw.len = sw.run = 0; if (s.t - sw.at > 0.15) sw.run = 0; sw.len += d; sw.run += d; sw.net -= Math.cos(p / 57.3) * d; sw.at = s.t; const back = sw.T > 100 ? 2.2 : 1;
     const speed = (v, n) => { sw.dir = 0; sw.sp = v; sw.spT = clamp((sw.spT > 0 ? sw.spT : 0.5) + n * 0.02, 0, 3); };
     if (sec === '上' || sec === '下') { turnTo(sec === '上' ? -70 : clamp(p + 20, 55, 90), sec === '上' ? GAIN * 0.8 * back : GAIN); sw.dir = sec === '上' ? 1 : -1; if (sw.len > 12) sw.sp = sw.spT = 0; }
     else if (sec === '左') { const r = turnTo(0, GAIN * back); if (sw.len > 6 && (r > 0 && Math.abs(sw.T) < 3 || !s.contact || s.t - s.popAt < 0.6)) { if (sw.sp > 0) sw.spT = 0; speed(-1, r); } }

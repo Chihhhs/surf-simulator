@@ -57,7 +57,7 @@ const Surf = (() => {
   const AGILE = { short: 1.35, fish: 1.12, mid: 0.96, long: 0.95 };
   // 浪頂甩尾：板子越短、弧度越大，越能以板尾為軸急轉。a = 只按下時甩到多斜 (rad)，up = 按上衝浪頂時板頭朝上幾 rad，br = 到浪頂前多晚才收 (m/s²)
   // 算不算動作的門檻：板子越靈活，隨手上下就會轉很多，所以要轉得更大、從更低的地方衝上來才算。deg = 浪頂轉彎最少幾度、rise = 最近 2.5 秒從多低衝上來（浪面高度差）、bot = bottom turn 最少幾度
-  const BAR = { short: { deg: 60, rise: 0.95, bot: 56 }, fish: { deg: 54, rise: 0.92, bot: 52 }, mid: { deg: 48, rise: 0.76, bot: 46 }, long: { deg: 36, rise: 0.45, bot: 40 } };
+  const BAR = { short: { deg: 50, rise: 0.95, bot: 46 }, fish: { deg: 54, rise: 0.92, bot: 52 }, mid: { deg: 48, rise: 0.76, bot: 46 }, long: { deg: 30, rise: 0.4, bot: 32 } };
   const WHIP = { short: { k: 1, a: 1.3, up: 0.22, br: 10 }, fish: { k: 0.8, a: 1.2, up: 0.18, br: 9 }, mid: { k: 0.55, a: 1.05, up: 0.1, br: 7 }, long: { k: 0.25, a: 0.9, up: 0, br: 4 } };
   const PUMP = { short: { W: 4200, load: 0.26, trim: 1.5 }, fish: { W: 3300, load: 0.3, trim: 2.3 }, mid: { W: 3000, load: 0.42, trim: 2.5 }, long: { W: 500, load: 0.8, trim: 2.6 } };
 
