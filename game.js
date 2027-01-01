@@ -469,7 +469,7 @@ const basisQ = (x, y) => { const X = norm(x), Z = norm(cross(X, y)), Y_ = cross(
 function ik(a, b, l1, l2, pole) { const d = add(b, a, -1), L = Math.min(Surf.len(d), (l1 + l2) * 0.999), u = norm(d), x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), q = norm(add(pole, u, -dot(pole, u))); return add(add(a, u, x), q, h); }
 let T = 0, calmT = 0, last_ = { lean: 0, weight: 0, crouch: false, paddle: false, pop: false, step: 0, hand: false };
 // 各種身體風格的權重 (0–1)：由物理狀態決定，逐格平滑過渡
-const sty = { nose: 0, knee: 0, arch: 0, bottom: 0, snap: 0, tube: 0, hand: 0, air: 0, walk: 0, carve: 0, low: 0 }, styS = {}; for (const k in sty) styS[k] = { x: 0, v: 0 };
+const sty = { nose: 0, knee: 0, arch: 0, bottom: 0, snap: 0, tube: 0, hand: 0, air: 0, walk: 0, carve: 0, low: 0, idle: 0, front: 0 }, styS = {}; for (const k in sty) styS[k] = { x: 0, v: 0 };
 // 欠阻尼彈簧 (z < 1 會稍微甩過頭再回來)，解析解，結果和幀率無關
 const swing = (o, goal, w, z, dt) => { const e = o.x - goal, wd = w * Math.sqrt(1 - z * z), q = Math.exp(-z * w * dt), c = Math.cos(wd * dt), s = Math.sin(wd * dt) / wd, v = o.v; o.x = goal + q * (e * c + (v + z * w * e) * s); o.v = q * (v * c - (z * w * v + w * w * e) * s); return o.x; };
 // pumpK：正在 pump 的程度；pumpA：-1 蹲縮收手 → +1 蹬直甩手。chop：浪面顛簸由膝蓋吸收；bal：轉向時兩手一高一低抓平衡
@@ -491,10 +491,12 @@ function styles(sim, dt) {
   const goal = { nose: on ? smooth(0.55, 0.88, fp) : 0, knee, arch: L > 2.1 && calmT > 1.8 ? 1 : 0, air: on && !land && sim.airT > 0.08 ? 1 : 0, tube: on && sim.inTube ? 1 : 0, hand: on ? sim.hand || 0 : 0,
     bottom: on && land && !knee ? smooth(0.3, 0.7, sim.lean) * smooth(1, 1.4, H) : 0, snap: on && land && !knee ? smooth(0.3, 0.7, -sim.lean) : 0,
     carve: on && land && !knee ? smooth(0.3, 0.65, -sim.lean) * smooth(62, 98, Math.atan2(dot(sim.f, Tu), sim.f[2]) * 57.3) : 0, low: on && land ? smooth(0.12, 0.34, sim.h) * smooth(0.75, 0.35, Math.abs(sim.lean)) : 0,
-    walk: on && land && sim.b.steps && fp > 0.004 ? (Math.abs(fp - sim.b.steps[sim.step_]) > 0.004 ? 1 : 0.6) : 0 };
+    walk: on && land && sim.b.steps && fp > 0.004 ? (Math.abs(fp - sim.b.steps[sim.step_]) > 0.004 ? 1 : lerp(0.6, 1, smooth(0.2, 0.4, fp))) : 0,
+    idle: on && land && !sim.end ? 1 : 0, front: on && land && sim.b.steps ? smooth(0.15, 0.4, fp) : 0 };   // idle：平穩滑行時的平衡小動作；front：站在長板中前段
   if (airP.on > 0.02) for (const k of ['bottom', 'snap', 'carve']) goal[k] *= (1 - airP.on) ** 2;   // 剛落水：先站穩，再擺下一個轉彎的姿勢
-  for (const k of ['bottom', 'snap', 'carve']) goal[k] *= 1 - 0.8 * pumpK;   // pump 時手腳照 pump 的節奏走，不要每一下都擺出大轉彎
-  for (const k in sty) sty[k] = clamp(sprung(styS[k], goal[k], k === 'arch' ? 4.4 : k === 'air' ? 22 : k === 'walk' ? 15 : k === 'snap' ? 14 + 10 * whipK : 14, dt), 0, 1);
+  for (const k of ['bottom', 'snap', 'carve']) { goal[k] *= (1 - 0.8 * pumpK) * (1 - goal.front); goal.idle *= 1 - goal[k]; }   // pump 時手腳照 pump 的節奏走，不要每一下都擺出大轉彎；站在長板前段本來就轉不太動，也不擺
+  goal.idle *= (1 - pumpK) * (1 - airP.on) * (1 - 0.65 * Math.max(goal.low, goal.tube)) * (1 - 0.5 * goal.nose) * (goal.walk && Math.abs(fp - sim.b.steps[sim.step_]) > 0.004 ? 0.15 : 1);
+  for (const k in sty) sty[k] = clamp(sprung(styS[k], goal[k], k === 'arch' || k === 'idle' ? 4.4 : k === 'air' ? 22 : k === 'walk' ? 15 : k === 'snap' ? 14 + 10 * whipK : 14, dt), 0, 1);
 }
 // Air 的姿勢參數，全部走彈簧：起跳先蹬直 → 騰空縮腿 → 落地前伸腿去接 → 觸水壓低。air reverse 時頭和肩先轉、板子隨後跟上
 const AS = {}, airP = {}; for (const k of ['pitch', 'roll', 'twist', 'look', 'legs', 'on', 'rev', 'grab']) { AS[k] = { x: 0, v: 0 }; airP[k] = 0; }
@@ -556,12 +558,14 @@ function pose(sim, dt) {
   const mix3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), r = cross(sim.f, sim.n), S1 = sty;
   const up = norm([dot(sim.up, sim.f) * 0.6, Math.max(0.35, dot(sim.up, sim.n)), dot(sim.up, r)].map((v, i) => sprung(upS[i], v, 13, dt)));
   let c = clamp(Math.max(sim.h / 0.38, sim.pumping || sim.flips > 1 ? 0.75 * sim.flex : 0) - 0.2 * sim.push, -0.2, 1);   // pump：爬升時蹲縮、下切時蹬直
-  c = clamp(Math.max(lerp(c, airP.legs, airP.on), S1.bottom * 0.75, S1.tube, S1.hand * 0.32, S1.snap * 0.5, S1.carve * 0.62), -0.2, 1);
-  c = clamp(c + (chop + 0.05 * wob(0.9, 1)) * (1 - airP.on) * (1 - Math.max(S1.bottom, S1.carve)), -0.2, 1);
+  c = clamp(Math.max(lerp(c, airP.legs, airP.on), S1.bottom * 0.75, S1.tube, S1.hand * 0.42 * (1 - S1.front), S1.snap * 0.5, S1.carve * 0.62), -0.2, 1);
+  c = clamp(c + chop * (1 - airP.on) * (1 - Math.max(S1.bottom, S1.carve)), -0.2, 1);
   // 身體座標 (x 往板頭、y 沿身體往上、z 胸口那側)：浪壁是斜的，照板面座標擺手會歪
   const uX = norm(add([1, 0, 0], up, -up[0])), uZ = cross(uX, up), U = (x, y, z) => [uX[0] * x + up[0] * y + uZ[0] * z, uX[1] * x + up[1] * y + uZ[1] * z, uX[2] * x + up[2] * y + uZ[2] * z];
   const pK = pumpK * (1 - airP.on), pA = pumpA * pK, calmK = (1 - airP.on) * (1 - S1.walk) * (1 - S1.nose);
-  const sw = Math.sin(T * 2.1) * 0.03, ln = sim.lean * (1 - airP.on);
+  const sw = Math.sin(T * 2.1) * 0.03, ln = sim.lean * (1 - airP.on) * (1 - 0.5 * S1.front);
+  // 平衡小動作：腳下一顛，膝蓋就沉一下、兩手跟著張開；重心在前後腳、腳尖腳跟之間慢慢換，上身往反方向補，頭大致不動
+  const iK = S1.idle, dip = iK * (0.5 + 0.5 * wob(2.9, 1)) ** 2, fore = iK * wob(1.7, 4), toe = iK * wob(2.1, 2), fix = iK * wob(1.9, 0), soft = 1 - 0.55 * S1.front;
   // 走板 (cross step)：前半步前腳釘住、後腳從身體前側跨過去；後半步後腳釘住、前腳從後面繞出來補位。踩著的腳不滑動，倒著播就是後退
   const FT = footing(sim.b); let si = 0; while (si < steps.length - 2 && fp >= steps[si + 1]) si++;
   const A0 = FT[si], A1 = FT[Math.min(si + 1, FT.length - 1)], q = si + 1 < steps.length ? clamp((fp - steps[si]) / (steps[si + 1] - steps[si]), 0, 1) : 0;
@@ -570,42 +574,43 @@ function pose(sim, dt) {
   const xF = lerp(A0[0], A1[0], uF), xB = lerp(A0[1], A1[1], uB) - S1.knee * 0.22;
   const feetF = onB([xF, deck(xF) + 0.09 * aF * hop, lerp(A0[2], A1[2], uF) - 0.13 * aF * hop]), feetB = onB([xB, deck(xB) + 0.13 * aB, lerp(A0[3], A1[3], uB) + 0.15 * aB - 0.1 * S1.knee]);
   const bx = sprung(walkX, lerp((A0[0] + A0[1]) / 2, (A1[0] + A1[1]) / 2, q), 38, dt), mid = onB([bx - S1.knee * 0.11, (deck(xF) + deck(xB)) / 2, 0.01 - 0.05 * S1.knee]);   // 重心連續往前，不跟著每一腳停頓
-  let hipH = 0.75 - c * 0.40; hipH = lerp(hipH, 0.33, Math.max(S1.tube, S1.low)); hipH = lerp(hipH, 0.38, S1.knee); hipH = lerp(hipH, 0.78, Math.max(S1.arch, S1.nose));
+  let hipH = 0.75 - c * 0.40; hipH = lerp(hipH, 0.30, Math.max(S1.tube, S1.low)); hipH = lerp(hipH, 0.38, S1.knee); hipH = lerp(hipH, 0.78, Math.max(S1.arch, S1.nose));
   hipH = lerp(hipH, 0.735 + 0.025 * Math.sin(q * Math.PI * 2) ** 2, W * (1 - S1.nose));
   let hip = add(add(mid, up, hipH), [S1.nose * 0.1 + S1.knee * 0.12 - 0.07 * S1.snap - 0.05 * S1.bottom, 0, (-0.08 - 0.14 * c) * (1 - S1.nose) * (1 - 0.75 * W) * (1 - S1.arch) * (1 - 0.6 * S1.knee) + 0.07 * S1.arch]);
-  { const k = calmK * (1 - Math.max(S1.bottom, S1.snap, S1.carve)); hip = add(hip, U(0.030 * wob(0.8, 4) * k + 0.05 * pA, 0, 0.020 * wob(1.1, 2) * k)); }   // 重心在兩腳之間慢慢挪
-  { let drop = 0; const rk = Math.min(1, W * 3 + Math.max(S1.snap, S1.bottom, airP.on, whipK, pumpK) * 2); if (rk > 0.01) for (const f of [feetF, feetB]) { const e = add(hip, f, -1), v = dot(e, up); drop = Math.max(drop, v - Math.sqrt(Math.max(0.1, 0.62 - dot(e, e) + v * v))); } hip = add(hip, up, -Math.max(0, sprung(walkY, Math.min(drop, 0.2) * rk, 24, dt))); }   // 腿搆不到落腳點就蹲低一點，腳踝才不會脫開
+  { const k = calmK * (1 - Math.max(S1.bottom, S1.snap, S1.carve)); hip = add(hip, U(0.085 * fore * k + 0.05 * pA + 0.05 * Math.max(S1.low, S1.tube), 0.02 * iK - 0.16 * dip, 0.065 * toe)); }
+  { let drop = 0; const rk = Math.min(1, W * 3 + Math.max(S1.snap, S1.bottom, airP.on, whipK, pumpK, iK) * 2); if (rk > 0.01) for (const f of [feetF, feetB]) { const e = add(hip, f, -1), v = dot(e, up); drop = Math.max(drop, v - Math.sqrt(Math.max(0.1, 0.62 - dot(e, e) + v * v))); } hip = add(hip, up, -Math.max(0, sprung(walkY, Math.min(drop, 0.2) * rk, 24, dt))); }   // 腿搆不到落腳點就蹲低一點，腳踝才不會脫開
   let lean = [0.16 + c * 0.25, 0, 0.30 + 0.35 * c];
-  lean = mix3(lean, [-0.05, 0, -0.34], S1.arch); lean = mix3(lean, [0.03, 0, 0.07], W); lean = mix3(lean, [-0.34, 0, 0.02], S1.nose); lean = mix3(lean, [0.10, 0, 0.12], S1.knee); lean = mix3(lean, [0.2, 0, 0.75], S1.hand);
+  lean = mix3(lean, [-0.05, 0, -0.34], S1.arch); lean = mix3(lean, [0.03, 0, 0.07], W); lean = mix3(lean, [-0.34, 0, 0.02], S1.nose); lean = mix3(lean, [0.10, 0, 0.12], S1.knee); lean = mix3(lean, [0.2, 0, 0.75], S1.hand * (1 - S1.front));
   // 以下姿勢對照真實照片：bottom turn 上身倒向內側；top turn 往後坐、上身往新方向帶；carve 上身對折；蹲低時胸口貼膝蓋
-  lean = mix3(lean, [0.34, -0.30, 0.95], S1.bottom); lean = mix3(lean, [0.30, 0.02, 0.30], S1.snap); lean = mix3(lean, [0.42, -0.30, 0.85], S1.carve); lean = mix3(lean, [0.62, -0.32, 0.72], Math.max(S1.tube, S1.low));
-  lean = add(lean, [0.10 * pA + 0.03 * wob(0.7, 6) * calmK, 0, -0.24 * pA + (0.022 * Math.sin(T * 1.75) + 0.02 * wob(1.3, 3)) * calmK]);   // pump：蹲時含胸、蹬時挺胸；平時呼吸
+  lean = mix3(lean, [0.34, -0.30, 0.95], S1.bottom); lean = mix3(lean, [0.30, 0.02, 0.30], S1.snap); lean = mix3(lean, [0.42, -0.30, 0.85], S1.carve); lean = mix3(lean, [0.74, -0.24, 0.68], Math.max(S1.tube, S1.low));
+  lean = add(lean, [0.10 * pA - 0.06 * fore, 0, -0.24 * pA + 0.14 * dip - 0.13 * toe + 0.24 * S1.front * ln]);   // pump：蹲時含胸、蹬時挺胸；平時呼吸
   const dir = norm(add(up, lean)), ch = add(hip, dir, 0.46);
   // 上半身先轉：前肩帶往轉彎方向
   const tw = clamp(ln * 0.55 - S1.snap * 0.75 + S1.bottom * 0.35 + airP.twist - 0.45 * whipK - 0.45 * pA - 0.10 * (1 - airP.on), -1.5, 1.1), ct = Math.cos(tw), st = Math.sin(tw), rot = v => [v[0] * ct - v[2] * st, v[1], v[0] * st + v[2] * ct];
   const D = (x, y, z) => U(x * ct - z * st, y, x * st + z * ct);   // 跟著肩膀轉的身體座標
   // 基本站姿：前手指向板頭、後手往外往後張開，手肘放軟
   let hF = D(0.60 - 0.04 * c, -0.20 - ln * 0.10 + 0.03 * c, 0.12), hB = D(-0.57 + 0.05 * c, -0.25 + ln * 0.14 + 0.06 * c, 0.04);
-  if (pK > 0.01) { const a = pumpA * pumpG.x * 0.5 + 0.5; hF = mix3(hF, D(lerp(0.42, 0.62, a), lerp(-0.43, 0.06, a), lerp(0.26, 0.06, a)), pK); hB = mix3(hB, D(lerp(-0.30, -0.60, a), lerp(-0.48, -0.06, a), lerp(0.10, 0.16, a)), pK); }   // pump：蹲時兩手收低，蹬時往前往上甩，讓板子變輕
+  if (pK > 0.01) { const a = pumpA * pumpG.x * 0.5 + 0.5; hF = mix3(hF, D(lerp(0.42, 0.62, a), lerp(-0.43, 0.06, a), lerp(0.26, 0.06, a)), pK); hB = mix3(hB, D(lerp(-0.30, -0.64, a), lerp(-0.52, -0.22, a), lerp(0.12, 0.06, a)), pK); }   // pump：蹲時兩手收低，蹬時往前往上甩，讓板子變輕
   hF = mix3(hF, U(0.50, 0.00, -0.34), S1.snap); hB = mix3(hB, U(-0.34, 0.34, 0.24), S1.snap);   // 前手領向新方向，後手高舉繞過來平衡
   hF = mix3(hF, [0.54, -0.04, -0.36], S1.carve); hB = mix3(hB, [-0.34, 0.30, 0.10], S1.carve);
   hF = mix3(hF, [0.24, -0.50, -0.10], S1.arch); hB = mix3(hB, [-0.28, -0.48, -0.14], S1.arch);
   hF = mix3(hF, [0.30 + 0.06 * cr, -0.44 + sw + 0.04 * cr, 0.02 + 0.10 * cr], W); hB = mix3(hB, [-0.34 - 0.06 * cr, -0.42 - sw + 0.05 * cr, 0.10 - 0.08 * cr], W);
-  hF = mix3(hF, [-0.1, -0.4 + sw, -0.3], S1.nose); hB = mix3(hB, [-0.14, -0.38 - sw, 0.32], S1.nose);
+  hF = mix3(hF, [-0.1, -0.4 + sw, -0.3], S1.nose); hF = add(hF, [0.08, 0, -0.18], 4 * S1.nose * (1 - S1.nose) * W);   /* 手繞過髖部前面，不穿過身體 */ hB = mix3(hB, [-0.14, -0.38 - sw, 0.32], S1.nose);
   hF = mix3(hF, rot([0.58, -0.10, 0.22]), S1.knee); hB = mix3(hB, rot([-0.56, 0.10, -0.08]), S1.knee);
-  hF = mix3(hF, U(0.66, -0.15, 0.04), S1.low); hB = mix3(hB, U(-0.54, -0.08, -0.06), S1.low);   // 蹲低：前手往前探，後手低低拖在板緣旁
-  { const k = S1.tube; hF = mix3(hF, [0.44, -0.27, 0.10], k); hB = mix3(hB, [0.12, -0.30, 0.30], k); }
+  hF = mix3(hF, U(0.60, -0.22, -0.02), S1.low); hB = mix3(hB, U(-0.62, -0.30, -0.04), S1.low);   // 蹲低：前手越過前膝往前探，後手在板尾上方往後張開
+  { const k = S1.tube; hF = mix3(hF, U(0.68, -0.04, 0.06), k); }   // 管內：前手指向出口，後手往後拖向浪壁
   hF = mix3(hF, rot([0.44, 0.10, -0.24]), airP.on); hB = mix3(hB, rot([-0.44, 0.06, 0.16]), airP.on);   // 騰空：兩手張開平衡；轉的時候跟著肩膀帶
   { const k = airP.rev, g = airP.twist; hF = mix3(hF, rot([0.44, 0.02, 0.10 + 0.34 * g]), k); hB = mix3(hB, rot([-0.44, 0.08, 0.10 - 0.16 * g]), k); }
   // 以板面座標指定的手：貼水、拖手、抓板
   hF = mix3(hF, add([0.62, 0.04, 0.86], ch, -1), S1.bottom); hB = mix3(hB, [-0.40, 0.34, -0.16], S1.bottom);   // 前手探水、後手高舉
-  hB = mix3(hB, add([-0.30, 0.10, 0.98], ch, -1), S1.hand); hB = mix3(hB, add(onB([0.1, 0.09, sim.b.W * 0.5]), ch, -1), airP.grab);
+  { const k = Math.max(S1.low, S1.tube); hB = mix3(hB, mix3(add([-0.30, 0.10, 0.98], ch, -1), [-0.56, -0.34, 0.36], k), Math.max(S1.hand * (1 - S1.front), S1.tube)); } hB = mix3(hB, add(onB([0.1, 0.09, sim.b.W * 0.5]), ch, -1), airP.grab);
   // 身體先動、手跟在後面：手掛在彈簧上，後手比前手慢一點，會稍微甩過頭再回來。抓板、拖水時手要跟緊
-  { const fresh = armSim !== sim || sim.state === 'prone' || !(dt > 0) || Surf.len(add(ch, armC, -1)) > 0.5, tight = Math.max(airP.grab, airP.rev, S1.walk, S1.nose), n = calmK * (1 - 0.7 * pK) * (0.7 + 0.5 * smooth(5, 11, sim.Vr || 0)), b = bal * calmK * (1 - pK);
+  { const fresh = armSim !== sim || sim.state === 'prone' || !(dt > 0) || Surf.len(add(ch, armC, -1)) > 0.5, tight = Math.max(airP.grab, airP.rev, S1.walk, S1.nose), b = bal * calmK * (1 - pK);
     down = clamp(-(sim.f[1] * uX[0] + sim.n[1] * uX[1] + r[1] * uX[2]), 0, 0.7) * 0.4 * calmK * (1 - pK) * (1 - Math.max(S1.bottom, S1.tube));   // 板頭朝下衝時前手要抬高，不然會指著自己的腳
-    const gF = add(hF, U(0.03 * wob(1.2, 5) * n, 0.07 * wob(1.0, 0) * n - b + down, 0.03 * wob(0.8, 7) * n)), gB = add(hB, U(0.02 * wob(1.0, 9) * n, 0.08 * wob(0.85, 8) * n + b, 0.04 * wob(1.15, 2) * n));
+    const gF = add(hF, U(-0.03 * dip, (0.14 * fix + 0.07 * dip) * soft - b + down - 0.07 * S1.front * ln, 0.05 * toe)), gB = add(hB, U(0.03 * dip, (-0.14 * fix + 0.12 * dip) * soft + b + 0.07 * S1.front * ln, 0.06 * toe));
     for (let i = 0; i < 3; i++) { const d = fresh ? 0 : (ch[i] - armC[i]) * 0.22 * (1 - tight); armC[i] = ch[i];
-      for (let j = 0; j < 2; j++) { const o = armS[i + 3 * j], g = (j ? gB : gF)[i]; if (fresh) { o.x = g; o.v = 0; } else { o.x -= d; swing(o, g, j ? lerp(13.5, 28, tight) : lerp(18, 28, tight), j ? 0.66 : 0.72, dt); } (j ? hB : hF)[i] = o.x; } } armSim = sim; }
+      for (let j = 0; j < 2; j++) { const o = armS[i + 3 * j], g = (j ? gB : gF)[i]; if (fresh) { o.x = g; o.v = 0; } else { o.x -= d; swing(o, g, j ? lerp(13.5, 28, tight) : lerp(18, 28, tight), j ? 0.66 : 0.72, dt); } (j ? hB : hF)[i] = o.x; } } armSim = sim;
+    const cap = Math.max(pK, iK * (1 - S1.hand)); if (cap > 0.01) { const o = dot(hB, up) + 0.20; hB = add(hB, up, -cap * 0.75 * (o + Math.sqrt(o * o + 0.004)) / 2); } }   // 後手再怎麼甩也低於肩膀，不會變成揮手
   const S = { hip, ch, head: add(ch, norm(add(dir, [0.15 + 0.12 * c, 0.25, -0.1])), 0.222), fF: feetF, fB: feetB, hF: add(ch, hF), hB: add(ch, hB) };
   // 起乘各部位的先後：撐手 → 推胸、抬臀 → 後腳、前腳依序收進來 → 手離板站起
   const u = sim.state === 'prone' ? 0 : sim.state === 'popup' ? clamp(sim.popT, 0, 1) : 1, p = smooth(0.32, 0.96, u), m = {};
@@ -613,14 +618,14 @@ function pose(sim, dt) {
     glide = 1 - pronePose(sim, dt, deck, u); const w = { hip: smooth(0.42, 1, u), ch: smooth(0.40, 1, u), hF: smooth(0.48, 1, u), hB: smooth(0.46, 1, u), fB: smooth(0.20, 0.52, u), fF: smooth(0.30, 0.68, u) }; w.head = w.ch;
     for (const k in S) m[k] = lerpA(prone[k], S[k], w[k]); m.fB[1] += 0.05 * Math.sin(Math.PI * w.fB); m.fF[1] += 0.08 * Math.sin(Math.PI * w.fF); { const k = 0.13 * smooth(0.30, 0.55, u) * smooth(1, 0.72, u); m.hip = add(m.hip, up, k); m.ch = add(m.ch, up, k * 0.5); m.head = add(m.head, up, k * 0.5); }
   } else for (const k in S) m[k] = S[k];
-  const face = Math.max(S1.nose, S1.knee * 0.5, 0.25 * W + 0.55 * cr), fs = Math.max(S1.nose, 0.3 * W - 0.12 * cr), hx = norm([p * (1 - face * 0.8) + (1 - p) * prone.hx[0], (1 - p) * prone.hx[1], p - 1 - face * p]), sx = norm(mix3(prone.sx, U(ct * (1 - fs * 0.85), 0.28 * pA + (0.05 * wob(0.9, 5) - 0.5 * bal) * calmK, st - fs), p));   // 肩線垂直於脊椎；pump 蹬腿時前肩抬起
+  const face = Math.max(S1.nose, S1.knee * 0.5, 0.25 * W + 0.55 * cr), fs = Math.max(S1.nose, 0.3 * W - 0.12 * cr), hx = norm([p * (1 - face * 0.8) + (1 - p) * prone.hx[0], (1 - p) * prone.hx[1], p - 1 - face * p]), sx = norm(mix3(prone.sx, U(ct * (1 - fs * 0.85), 0.28 * pA + 0.10 * fix - 0.5 * bal * calmK, st - fs), p));   // 肩線垂直於脊椎；pump 蹬腿時前肩抬起
   const hf = add(m.hip, hx, 0.09), hb = add(m.hip, hx, -0.09), sf = add(m.ch, sx, 0.186), sb = add(m.ch, sx, -0.186);
   const kP = mix3([0.3, 0.12, 1], [1, 0.1, 0.1], face), pk = smooth(0.02, 0.5, u), pl0 = [0.4 * pk, 1.8 * pk - 1, Math.min(1, 5 * pk)], /* 膝蓋：朝下 → 往站姿那側張開 → 收到胸前 */ kF = ik(hf, m.fF, 0.43, 0.42, mix3(pl0, add(kP, [0, 0, -0.45 * cr]), p)), kB = ik(hb, m.fB, 0.43, 0.42, mix3(pl0, mix3(add(kP, [0.45, -0.1, 0.35 * cr]), [0.7, -1, 0.25], S1.knee), p));
   const qI = boardG.quaternion.clone().invert(), fN = onB([0, 1, 0]);
   for (const k of [kF, kB]) { const o = new THREE.Vector3(...k).applyQuaternion(qI), low = p * (deck(clamp(k[0], -L / 2, L / 2)) + 0.05) - o.y; if (low > 0 && p > 0) for (let i = 0; i < 3; i++) k[i] += fN[i] * low; }
   const reach = (s, h) => { const d = add(h, s, -1), l = Surf.len(d); return l > 0.54 ? add(s, d, 0.54 / l) : h; }; m.hF = reach(sf, m.hF); m.hB = reach(sb, m.hB);
   // 手肘：划水時抬高朝外，扶板和撐板時朝後，站立時垂在身後
-  const eS = mix3(D(0, -0.75, -1), [0, -0.3, -1], Math.max(S1.arch, S1.nose, S1.walk)), eN = [-0.1 - 0.7 * Math.max(glide, smooth(0, 0.3, u)), 1 - 0.4 * glide, 0.7], ew = smooth(0.45, 1, u), eF = ik(sf, m.hF, 0.285, 0.265, mix3([eN[0], eN[1], -eN[2]], add(eS, [-0.2, 0, 0]), ew)), eB = ik(sb, m.hB, 0.285, 0.265, mix3(eN, add(eS, [0.2, 0, 0]), ew));
+  const eS = mix3(D(0, -0.75, -1), [0, -0.3, -1], Math.max(S1.arch, S1.nose, S1.walk)), eN = [-0.1 - 0.7 * Math.max(glide, smooth(0, 0.3, u)), 1 - 0.4 * glide, 0.7], ew = smooth(0.45, 1, u), eF = ik(sf, m.hF, 0.285, 0.265, mix3([eN[0], eN[1], -eN[2]], add(eS, [-0.2, 0, 0]), ew)), eB = ik(sb, m.hB, 0.285, 0.265, mix3(eN, add(eS, [0.2, 0.55 * Math.max(pK, S1.low, S1.tube, 0.8 * S1.idle), 0]), ew));
   // 脊椎：骨盆比胸口直，中段自然彎曲
   const spine = norm(add(m.ch, m.hip, -1)), pelv = norm(add(mul(spine, 0.3 + 0.7 * p), mix3([1, 0.02, 0], up, p), 1 - 0.3 * p)), pts = [add(m.hip, pelv, -0.10), add(m.hip, pelv, 0.06), lerpA(add(m.hip, pelv, 0.24), add(m.ch, spine, -0.2), 0.5), add(m.ch, spine, -0.02), add(m.ch, spine, 0.085)];
   const TW = [0.030, 0.108, 0.142, 0.122, 0.140, 0.172, 0.188, 0.150, 0.050], TD = [0.030, 0.088, 0.108, 0.088, 0.096, 0.112, 0.106, 0.082, 0.046], tp = (t, o) => spline(pts, t, o), td = (t, o) => lerpA(hx, sx, smooth(0.15, 0.75, t), o);
@@ -706,7 +711,7 @@ const camP = new THREE.Vector3(), camT = new THREE.Vector3(), camS = Array.from(
 const surfaceY = (w, x, s) => { let y = -9; for (let i = 0; i <= 50; i++) { const S = w.at(lerp(-8, 14, i / 50) / w.kf, s); if (Math.abs(S[0] - x) < 0.4 / w.kf) y = Math.max(y, S[1]); } return y < -8 ? 0 : y; };
 function camera(sim, dt) {
   dt = Math.max(0, dt); const w = sim.w, p = sim.p, narrow = cam.aspect < 0.8, ez = r => camInit ? 1 : 1 - Math.exp(-dt * r); let P, L, fov = 58;
-  camK.k += (smooth(-1, 7, p[2]) - camK.k) * ez(4); camK.back += ((sim.rev || !sim.contact ? 0 : smooth(0.2, -0.6, sim.f[2])) - camK.back) * ez(5); camK.tube += (smooth(1, -1.2, p[2]) * smooth(0.3, 0.5, hollowNow(w)) - camK.tube) * ez(3); camK.top += ((sim.state === 'stand' && !sim.end ? smooth(1.5, 0.8, sim.u * w.kf) : 0) * (1 - camK.tube) - camK.top) * ez(3); camK.deep += (camK.tube * smooth(-2, -4.2, p[2]) - camK.deep) * ez(3); camK.up = sim.state === 'prone' ? 0 : camInit ? 1 : Math.min(1, camK.up + dt / 1.1);
+  camK.k += (smooth(-1, 7, p[2]) - camK.k) * ez(4); camK.back += ((sim.rev || !sim.contact ? 0 : smooth(0.2, -0.6, sim.f[2])) - camK.back) * ez(5); camK.tube += (smooth(1, -1.2, p[2]) * smooth(0.3, 0.5, hollowNow(w)) - camK.tube) * ez(3); camK.top += ((sim.state === 'stand' && !sim.end ? smooth(1.5, 0.8, sim.u * w.kf) : 0) * (1 - camK.tube) - camK.top) * ez(3); camK.deep += (camK.tube * (sim.inTube ? 1 : 0) - camK.deep) * ez(1.8); camK.up = sim.state === 'prone' ? 0 : camInit ? 1 : Math.min(1, camK.up + dt / 1.1);
   if (camMode === 2 && fallT <= 0) {
     camFk = sim.rev || !sim.contact ? 0 : Math.min(1, camFk + dt * 1.5); camF = camFk >= 1 || camInit ? sim.f.slice() : norm(add(camF, add(sim.f, camF, -1), 1 - Math.exp(-dt * 30 * camFk)));   // 轉動時視線留在前進方向，不跟著板子轉
     const e = new THREE.Vector3(...sim.eye).applyMatrix4(rider.matrix), d = norm(add(mul(camF, 1), norm([sim.v[0] + w.c * 0.3, 0, w.Vp]), 0.7));
@@ -714,9 +719,9 @@ function camera(sim, dt) {
   } else {
     head.visible = true;
     if (camMode === 1) { P = [p[0] + 15, 1.7 + w.H * 0.4, p[2] + 7]; L = [p[0] - 0.5, p[1] + 0.5, p[2]]; fov = 38; }
-    else {   // 趴板的鏡頭在 1.1 秒內滑到站立的鏡頭；板頭指回白浪時改看右邊；管浪停在側面看進浪壁：看得到高低和浪唇，左右方向也和平常一樣
+    else {   // 趴板的鏡頭在 1.1 秒內滑到站立的鏡頭；板頭指回白浪時改看右邊；管浪先停在側面看進浪壁；真的進到管裡才慢慢移到管口斜前方，看得到整個管
       const k = camK.k, d = camK.tube, q = smooth(0, 1, camK.up), lead = lerp(k * (narrow ? 1.5 : 2.4), narrow ? -0.3 : -0.9, camK.back);
-      P = lerpA([p[0] + 3.4, p[1] + 1.7, p[2] - 4.4], [p[0] + lerp(lerp(5.8, 4.3, k), 5.8, d), Math.max(p[1] * 0.55 + 1.5 - 0.4 * camK.deep, 1.1) + (narrow ? 1.6 : 1.4) * camK.top, p[2] + lerp(lerp(2.2, -4.6, k), 3.3 + 1.5 * camK.deep, d)], q); if (mob) P[1] -= 0.55 * q * (1 - d) * (1 - camK.top);
+      P = lerpA([p[0] + 3.4, p[1] + 1.7, p[2] - 4.4], [p[0] + lerp(lerp(5.8, 4.3, k), 5.8 - 2.2 * camK.deep, d), Math.max(p[1] * 0.55 + 1.5 - 0.35 * camK.deep, 1.1) + (narrow ? 1.6 : 1.4) * camK.top, p[2] + lerp(lerp(2.2, -4.6, k), 3.3 + 3.1 * camK.deep, d)], q); if (mob) P[1] -= 0.55 * q * (1 - d) * (1 - camK.top);
       L = lerpA([p[0] - 1.6, p[1] + 0.8, p[2] + 1.5], [p[0] - 0.4, p[1] * 0.85 + 0.65, p[2] + lead], q); if (mob) L[1] -= mode === 'menu' ? (narrow ? 2.3 : 1.5) : narrow ? 0.6 * q * (1 - d) : 0;   // 直式：天空少一點、浪多一點；選單時把人移到按鈕上方
     }
     if (camMode === 0) fov -= 9 * camK.tube * camK.up;
@@ -757,7 +762,7 @@ let sim, mode = 'menu', fallT = 0, endT = 0, resAt = 0, paused = false, best = s
 
 function start(play) {
   const retry = play && mode !== 'menu', rnd = play && opt.rndWave, cfg = rnd ? takeNext() : Surf.WAVES[opt.wave];
-  tubeP.t = -9; tubeP.v = null; tubeP.g = 0; sim = new Surf.Sim(cfg, Surf.BOARDS[opt.board], { assist: play ? opt.assist : true, events: play ? opt.events !== false : false, level: opt.level }); p0 = sim.p.slice();
+  sim = new Surf.Sim(cfg, Surf.BOARDS[opt.board], { assist: play ? opt.assist : true, events: play ? opt.events !== false : false, level: opt.level }); p0 = sim.p.slice();
   buildWave(sim.w, rnd ? 'now' : opt.wave); buildBoard(sim.b); wake = []; tipT = 0; hint_ = ['', -9]; $('event').className = ''; pl.fill(0); fallT = endT = 0; camInit = true; paused = false; Controls.clear(); mode = play ? 'play' : 'menu';
   if (!play) while (sim.t < sim.ta + 3.5 && !sim.end) sim.step(1 / 60, Surf.pilot(sim));
   if (retry) while (sim.t < 0.7) sim.step(1 / 60, last_ = { lean: 0, weight: 0 });   // 重來時少等一點浪
@@ -802,9 +807,9 @@ addEventListener('keydown', e => {
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { $('pauseBtn').click(); ac?.suspend(); } else if (!paused) ac?.resume(); });
 // 提示至少停 1.2 秒才換，免得一閃而過；趴板和快被白浪追上時要立刻換
-let hint_ = ['', -9]; const tubeP = { t: -9, v: null, g: 0 };   // 管子正在變大還是變小
+let hint_ = ['', -9];
 function hint() {
-  const s = sim.end ? '' : coach(), now = sim.state !== 'stand' || !opt.tip || /^(白浪|白花|浪唇|現在|要過浪|快退|站得住|先別往前|Air 2|轉起來|落水了|速度不夠飛)/.test(s);
+  const s = sim.end ? '' : coach(), now = sim.state !== 'stand' || !opt.tip || /^(白浪|白花|浪唇|現在|要過浪|快退|站得住|先別往前|Air 2|轉起來|落水了|速度不夠飛|管子變小|站太前)/.test(s);
   if (s !== hint_[0] && (now || sim.t - hint_[1] > (/^(現在|要過浪|快退|站得住|先別往前|Air 2|轉起來|落水了)/.test(hint_[0]) ? 0.45 : 1.2))) hint_ = [s, s ? sim.t : -9]; return hint_[0];
 }
 // 走板的文字和板面標示用同一個判斷，才不會互相矛盾
@@ -825,13 +830,16 @@ function coach() {
   if (sim.state !== 'stand') return '';
   if (sim.foam > 0.02 && sim.inFoam) return sim.foam > 0.55 ? '白浪快把你推倒了，按住 Space 蹲低撐住' : '白浪打到你了，按住 ← 衝出去';
   if (sim.struck) return '浪唇打到頭了，按住 Space 蹲低';
-  if (w.hollow > 0.45 && sim.p[2] < 0 && w.cover(sim.u, sim.p[2] - 3.2) > 0.1) return '白花就在背後，現在按住 ← 衝出去';
-  if (sim.inTube) { const d = w.pitch - (tubeP.v ?? w.pitch); if (sim.t - tubeP.t > 0.5) { tubeP.g = d; tubeP.v = w.pitch; tubeP.t = sim.t; } return !w.tubes ? '在管內，蹲低並守住高度' : w.pitch < 0.45 && tubeP.g <= 0 ? '管子變小了，按住 Space 蹲低' : w.pitch > 0.7 ? '大管！可以站起來，按 ← 衝出去' : '在管內，蹲低並守住高度'; }
-  if (w.tubes && !sim.win && sim.stats.time > 6 && w.pitch > 0.6 && sim.p[2] > 1 && sim.p[2] < 9) return '後面的管變大了，按 → 等它蓋過來';
+  const roomy = sim.inTube && w.tubes && !sim.win && Math.min(w.pitch, sim.tubeIn(1.2), sim.tubeIn(2.2)) > 0.6;   // 提示最少停 1.2 秒，所以要 1–2 秒後管子還是大的才叫人站起來
+  if (w.hollow > 0.45 && sim.p[2] < 0 && !(roomy && sim.v[2] > 0.5) && w.cover(sim.u, sim.p[2] - 3.2) > 0.1) return w.tubes && sim.h < 0.2 && Math.min(w.pitch, sim.win ? 0 : sim.tubeIn(0.8)) < 0.35 ? '管子變小，按住 Space 蹲低，按 ← 衝' : '白花就在背後，現在按住 ← 衝出去';
+  if (sim.inTube) { const next = sim.win ? 0 : sim.tubeIn(1.2); return !w.tubes ? '在管內，蹲低並守住高度' : roomy ? '大管！可以站起來，按 ← 衝出去' : Math.min(w.pitch, next) < 0.4 && next <= w.pitch ? '管子變小，按住 Space 蹲低' : '在管內，蹲低並守住高度'; }
   const wt = walkTip(); if (/^快退/.test(wt)) return wt;
-  const ac = sim.airCue; if (ac && ac !== 'far') return AIR[ac];
+  const ac = sim.airCue, eta = Math.max(0.6, 0.7 * sim.p[2] + 0.8 * sim.v[2] + 1.75);   // 現在開始等，大約幾秒後管子會蓋到人（離太遠、正在往外衝時估不準，不提示）
+  const big = w.tubes && !sim.win && sim.stats.time > 6 && sim.b.moves.includes('barrel') && sim.p[2] > 0 && sim.p[2] < 5 && sim.v[2] < 0.5 && Math.min(sim.tubeIn(eta - 0.6), sim.tubeIn(eta + 0.8)) > 0.6;
+  if (ac && ac !== 'far' && !(big && /ready|slow/.test(ac))) return AIR[ac];
   if (sim.cue.y > 0.55) return '要過浪了，按 ↓ + → 轉下來';
   if (sim.cue.x > 0.6) return '現在按 ↓ 甩 top turn';
+  if (big) return '大管要來了，按 → 等它蓋過來';
   if (sim.stats.time < 6) return ['↑ 往浪頂　↓ 往浪底', '← 加速　→ 減速', '放開就會自己守住高度'][Math.min(2, sim.stats.time / 2 | 0)];
   if (sim.backT > 0.45 && sim.p[2] > 1.5) return sim.p[2] < 7.5 ? '現在按 ↑ 反彈' : '按住 → 衝回白浪';
   if (sim.p[2] < 1.5 && w.hollow < 0.25 || sim.p[2] < w.sTube * 0.9) return '白浪追上來了，按住 ← 加速';

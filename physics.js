@@ -198,6 +198,8 @@ const Surf = (() => {
       this.load = this.holdX = 0; this.popAt = -9; this.popH = 9; this.hop = 0; this.hopV = [0, 0, 0]; this.rev = null; this.air_ = null;   // Air：蹲著的時間、按住左右的時間、放開 Space 的時刻、還沒用掉的蹬板力道、旋轉中的 air reverse、這次離開浪面的紀錄
       this.log = []; this.pend = []; this.tips = []; this.tipAt = {}; this.flow = { at: -9, best: {}, n: 0, win: null };   // 動作紀錄、等待站穩的動作、「差一點」提示、連續小轉
     }
+    // 管子 d 秒後會多大 (0 小、1 大)：提示要照「浪人到得了的時候」講，不是照現在
+    tubeIn(d) { const q = (this.t + d) * 0.72 + this.seed * 2.3; return smooth(-0.75, 0.75, 0.7 * Math.sin(q) + 0.4 * Math.sin(q * 0.57 + 1)); }
     get worldV() { return [this.v[0] + this.w.c, this.v[1], this.v[2] + this.Vp]; }
     finish(kind, why) {
       if (this.end) return;
@@ -303,7 +305,7 @@ const Surf = (() => {
       this.v[2] -= vp - this.Vp; this.Vp = vp;
       this.deep = smooth(38, 50, this.t);             // 浪進入深水區：H/d 低於 0.78，浪減弱並停止崩潰
       w.amp = (1 - 0.7 * this.deep) * (1 - 0.26 * ev.fat); w.pitch = ev.pitch;
-      if (w.tubes) { const q = this.t * 0.72 + this.seed * 2.3; w.pitch = (1 - ev.pitch) * (1 - smooth(1, 1.35, ev.vp)) * smooth(-0.75, 0.75, 0.7 * Math.sin(q) + 0.4 * Math.sin(q * 0.57 + 1)); w.amp *= 1 + 0.15 * w.pitch; }   // 海底有高有低：管子一段大、一段小，大的那段浪也比較高
+      if (w.tubes) { w.pitch = (1 - ev.pitch) * (1 - smooth(1, 1.35, ev.vp)) * this.tubeIn(0); w.amp *= 1 + 0.15 * w.pitch; }   // 海底有高有低：管子一段大、一段小，大的那段浪也比較高
 
       this.u = w.project(this.p, this.u);
       const { S, Tu, Ts, n } = w.frame(this.u, this.p[2]);
@@ -380,7 +382,7 @@ const Surf = (() => {
         let om = V * Math.sin(this.lean) / R * smooth(1, 4, V) + this.lean * (standing ? 0.5 * clamp(3 / b.R, 0.6, 1.25) : 1.0);
         const gMax = lerp(this.assist ? 1.9 : 2.8, 2.6, +inp.deep || 0) * G / Math.max(V, 2.5);     // 腿力決定能撐多急的彎
         { const k = lerp(ag, 1, wh), cap = Math.min(3.6 + 2 * wh, gMax * k * (1 + 0.9 * wh)); om = clamp(om * k * (1 + 1.1 * wh), -cap, cap); }
-        if (standing && this.fp > 0.03) { const top = lerp(1.25, 0.4, smooth(0.1, 0.6, this.fp)); if (this.fp > 0.2 && Math.abs(om) > top + 0.25 && (inp.agile || 0) > 0.6) { if ((this.stuck = (this.stuck || 0) + dt) > 0.35) { this.tip('站太前面轉不動，先按 Q 退回板尾', 'foot'); this.stuck = -3; } } om = clamp(om, -top, top); }   // 站到板頭：壓不到板尾和板鰭，只剩板邊能微調方向
+        if (standing && this.fp > 0.03) { const top = lerp(1.25, 0.4, smooth(0.1, 0.6, this.fp)); if (this.fp > 0.2 && Math.abs(om) > top + 0.25 && (inp.agile || 0) > 0.6) { if ((this.stuck = (this.stuck || 0) + dt) > 0.35) { this.tip('站太前面轉不動，先按 Q 退回板尾', 'foot'); this.stuck = -3; } } else if (this.stuck > 0) this.stuck = 0; om = clamp(om, -top, top); }   // 站到板頭：壓不到板尾和板鰭，只剩板邊能微調方向
         if (Math.abs(beta) > 0.3) om += clamp((beta - Math.sign(beta) * 0.3) * V * 0.8, -4, 4); // 風標效應：失速後板頭轉回流向
         if (this.rev) om = this.revert(dt, Math.atan2(wl, wf)); else if (wf < -1.5) om += (this.spin < 0 ? -1 : 1) * 5;     // 倒著落水時板子會被水流轉正
         if (foam) om += foam * (inp.crouch ? 0.5 : 1) * (0.9 * Math.sin(this.t * 11 + this.seed) + 0.6 * Math.sin(this.t * 17.3));   // 亂流把板子推得左右晃
@@ -501,7 +503,7 @@ const Surf = (() => {
     }
     // 差一點的提示：全部至少隔 6 秒，同一招至少隔 15 秒；這塊板的手冊沒有的動作不提示
     tip(text, id) {
-      if (!this.b.moves.includes(id) || this.t - (this.tipAt._ ?? -99) < 6 || this.t - (this.tipAt[id] ?? -99) < 15) return;
+      if (id !== 'foot' && !this.b.moves.includes(id) || this.t - (this.tipAt._ ?? -99) < 6 || this.t - (this.tipAt[id] ?? -99) < 15) return;
       this.tipAt._ = this.tipAt[id] = this.t; this.tips.push(text);
     }
     // 板頭在浪面上的角度（度）：0 沿浪壁、正 = 朝浪底、超過 90 = 指回白浪
@@ -654,14 +656,14 @@ const Surf = (() => {
       const big = w.hollow >= 0.5; if (!this.contact) return this.air_ && this.air_.pop && big && !this.air_.low && this.t - this.air_.at < 0.35 ? 'turn' : '';
       const lip = Math.sqrt(Math.max(0, V * V - 2 * G * 1.08 * w.H * clamp(H / 1.6, 0, 1))), slow = lip < (big ? 6.8 : 5.7);   // 衝到浪唇時還剩多快
       if (this.t - this.popAt < 0.6 && this.popH < 1.3) return 'go';
-      if (this.load > 0 && s > 0.5 && s < 9) {
+      if (this.load > 0 && s > 0.5 && s < 9 && !this.cTube) {
         k.off = -9;
         if (this.t - this.jump < 0.1) { const up = -dot(this.v, w.frame(this.u, s).Tu); return (H - 0.3) / w.kf < up * 0.4 ? 'go' : 'climb'; }
         return H > 1.25 ? (slow ? 'slow' : 'climb') : 'ready';
       }
       // 邀請：每一步最多提示 6–9 秒，沒照做就安靜 10 秒；做成兩次就不再提
       if (!big || this.stats.time < 6 || this.win || this.pumping || H > 1.7 || (this.moves.reverse || 0) > 1 || this.landT < 4 && this.stats.airs) return '';
-      const c = s > 7 ? s < 17 ? 'far' : '' : s > 2 ? 'ready' : ''; if (this.t - k.on > 0.5 || c !== k.c) { k.c = c; k.at = this.t; } k.on = this.t;
+      const c = this.cTube ? '' : s > 7 ? s < 17 ? 'far' : '' : s > 2 ? 'ready' : ''; if (this.t - k.on > 0.5 || c !== k.c) { k.c = c; k.at = this.t; } k.on = this.t;
       if (this.t - k.off < 10) return ''; if (this.t - k.at > (c === 'far' ? 9 : 6)) { k.off = this.t; return ''; }
       return c;
     }
@@ -704,7 +706,7 @@ const Surf = (() => {
     if (m.assist && x > 0 && m.inTube) x *= 0.3;
     const w = m.w, H = m.u * w.kf, s = m.p[2], wt = clamp(-x, -1, 1), Tu = w.frame(m.u, s).Tu, an = Math.atan2(dot(m.f, Tu), m.f[2]), ang = an < -1.4 && (m.backT > 0 || m.ang > 1.6) ? an + 2 * Math.PI : an, ud = dot(m.v, Tu), V = Math.max(m.Vr, 3); m.ang = ang;
     // 管浪區：浪唇在頭上，活動空間只有浪壁中段一小條。上下改成在這條裡微調高度，放開回到中間；不起跳、不甩尾、不回切
-    const tz = smooth(0.4, 0.5, w.hollow) * (m.inTube ? 1 : smooth(1.6, 0.2, s)); if (y <= 0.5) m.upTube = false; else if (m.inTube || tz > 0.8) m.upTube = true;   // 在管裡按住的「上」，出管後也要放開再按才算起跳
+    const tz = smooth(0.4, 0.5, w.hollow) * (m.inTube ? 1 : smooth(1.6, 0.2, s)); m.cTube = crouch && (m.inTube || m.cTube); if (y <= 0.5) m.upTube = false; else if (m.inTube || tz > 0.8 || m.cTube) m.upTube = true;   // 在管裡按住的「上」，出管後也要放開再按才算起跳；從管裡一路蹲出來的也一樣，要先放開 Space (cTube)
     const aim = a => clamp((ang - a) * 1.7 - m.om * 0.16, -1, 1) || 0.001;
     airPlan(m, x, y, crouch, dt, H, V);
     if (!m.contact || m.rev) { m.kick = 0; m.goH = null; return { lean: aim(0.9) * 0.4, weight: 0, hand: false }; }   // 空中不按左右：自動把板頭轉向浪底準備落地；旋轉見 airPlan
@@ -727,7 +729,8 @@ const Surf = (() => {
     m.kick = y > 0 && H < 0.75 && s > 3 && !m.upTube && !crouch ? (m.kick || 0) + dt : 0;                                // 到了浪頂還一直按上 = 想翻出去
     if (y > 0) {
       m.goH = null; hand = drag && !crouch;
-      if (crouch && y > 0.5 && !m.upTube) m.jump = m.t; const top = lerp(0.95, 0.5, smooth(4.2, 6.5, V));             // 太慢就爬不高，別硬衝到浪頂
+      if (crouch && y > 0.5 && !m.upTube && m.b.moves.includes('air')) m.jump = m.t;   // 不會做 Air 的板（fish、mid、長板）蹲著按上只是往上走，不起跳
+      const top = lerp(0.95, 0.5, smooth(4.2, 6.5, V));             // 太慢就爬不高，別硬衝到浪頂
       a = m.t - m.jump < 0.5 || m.t - m.popAt < 0.6 ? -0.15 * y : lerp(go(hl ? Math.max(0.6, top) : lerp(0.15, top, smooth(2, 4, s)), (hl ? 3.6 : 6) * y), -0.9, smooth(-0.2, 0.2, m.kick - (m.assist && !m.win ? 2.8 : 1.6)));
       if (rush && !crouch && m.kick < 1.2 && V > 4.5 && s > 2.5) {
         a -= W.up * rush * smooth(1.75, 1.35, H) * smooth(0.62, 0.85, H) * smooth(4.5, 6.5, V) * y;   // 對著浪頂衝：板頭朝上，才有角度可以甩下來
