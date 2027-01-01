@@ -835,7 +835,7 @@ function coach() {
   if (sim.inTube) { const next = sim.win ? 0 : sim.tubeIn(1.2); return !w.tubes ? '在管內，蹲低並守住高度' : roomy ? '大管！可以站起來，按 ← 衝出去' : Math.min(w.pitch, next) < 0.4 && next <= w.pitch ? '管子變小，按住 Space 蹲低' : '在管內，蹲低並守住高度'; }
   const wt = walkTip(); if (/^快退/.test(wt)) return wt;
   const ac = sim.airCue, eta = Math.max(0.6, 0.7 * sim.p[2] + 0.8 * sim.v[2] + 1.75);   // 現在開始等，大約幾秒後管子會蓋到人（離太遠、正在往外衝時估不準，不提示）
-  const big = w.tubes && !sim.win && sim.stats.time > 6 && sim.b.moves.includes('barrel') && sim.p[2] > 0 && sim.p[2] < 5 && sim.v[2] < 0.5 && Math.min(sim.tubeIn(eta - 0.6), sim.tubeIn(eta + 0.8)) > 0.6;
+  const big = w.tubes && !sim.win && !sim.load && sim.stats.time > 6 && sim.b.moves.includes('barrel') && sim.p[2] > 0 && sim.p[2] < 5 && sim.v[2] < 0.5 && Math.min(sim.tubeIn(eta - 0.6), sim.tubeIn(eta + 0.8)) > 0.6;
   if (ac && ac !== 'far' && !(big && /ready|slow/.test(ac))) return AIR[ac];
   if (sim.cue.y > 0.55) return '要過浪了，按 ↓ + → 轉下來';
   if (sim.cue.x > 0.6) return '現在按 ↓ 甩 top turn';

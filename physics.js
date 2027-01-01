@@ -697,8 +697,10 @@ const Surf = (() => {
 
   /* 玩家的方向輸入 → 身體動作。方向以畫面為準：x 正 = 右（往白浪）、y 正 = 上（往浪頂）。
    * 上下決定「要沿浪面往哪個高度去」，不是「一直轉」：快到浪頂或浪底會提早轉平，放開就停在附近。
-   *   上 = 往浪頂，下 = 往浪底，左 = 重心往前加速，右 = 重心往後減速，右下 = 急轉回切 */
-  function steer(m, x, y, crouch, dt = 1 / 60) {
+   *   上 = 往浪頂，下 = 往浪底，左 = 重心往前加速，右 = 重心往後減速，右下 = 急轉回切
+   * 觸控多給一個 T（弧度，0 沿浪壁平走、正 = 朝浪底）：板頭就停在這個角度，x、y 只說明是哪一類動作。
+   * 鍵盤算出來的 a 變成「最多能多快靠近浪頂或浪底」的上限，所以不會滑一下就飛出去或掉到浪底；m.clip = 被上限擋掉多少 */
+  function steer(m, x, y, crouch, dt = 1 / 60, T = null) {
     // 板頭轉過 180° 時接續原本的方向算，不會突然從 +180° 變成 −180°
     // 畫面提示用：x = 正在浪壁上緣、適合 top turn；y = 照現在的速度，約半秒後會越過浪唇
     { const h = m.u * m.w.kf, up = -dot(m.v, m.w.frame(m.u, m.p[2]).Tu), on = m.contact && m.p[2] > 1 && !(m.backT > 0) ? 1 : 0, ah = h - up * m.w.kf * 0.5; const bar = BAR[m.bid] || BAR.mid; m.cue = { x: on * smooth(bar.rise + 0.25, bar.rise + 0.45, Math.max(0, ...m.lows)) * smooth(1.25, 1.1, h - up * m.w.kf * 0.12 + 0.15) * smooth(0.2, 1, up + (y > 0 ? 1 : 0)) * smooth(4.5, 5.5, m.Vr), y: on * Math.max(smooth(0.1, -0.25, ah) * smooth(0.3, 1, up), y > 0 ? smooth(1.6, 2.2, m.kick) : 0) }; if (crouch && m.b.moves.includes('air') && m.t - m.jump < 0.3) m.cue = { x: m.airCue === 'go' ? 1 : 0, y: 0 }; }
@@ -706,7 +708,7 @@ const Surf = (() => {
     if (m.assist && x > 0 && m.inTube) x *= 0.3;
     const w = m.w, H = m.u * w.kf, s = m.p[2], wt = clamp(-x, -1, 1), Tu = w.frame(m.u, s).Tu, an = Math.atan2(dot(m.f, Tu), m.f[2]), ang = an < -1.4 && (m.backT > 0 || m.ang > 1.6) ? an + 2 * Math.PI : an, ud = dot(m.v, Tu), V = Math.max(m.Vr, 3); m.ang = ang;
     // 管浪區：浪唇在頭上，活動空間只有浪壁中段一小條。上下改成在這條裡微調高度，放開回到中間；不起跳、不甩尾、不回切
-    const tz = smooth(0.4, 0.5, w.hollow) * (m.inTube ? 1 : smooth(1.6, 0.2, s)); m.cTube = crouch && (m.inTube || m.cTube); if (y <= 0.5) m.upTube = false; else if (m.inTube || tz > 0.8 || m.cTube) m.upTube = true;   // 在管裡按住的「上」，出管後也要放開再按才算起跳；從管裡一路蹲出來的也一樣，要先放開 Space (cTube)
+    const tz = smooth(0.4, 0.5, w.hollow) * (m.inTube ? 1 : smooth(1.6, 0.2, s)); m.tz = tz; m.cTube = crouch && (m.inTube || m.cTube); if (y <= 0.5) m.upTube = false; else if (m.inTube || tz > 0.8 || m.cTube) m.upTube = true;   // 在管裡按住的「上」，出管後也要放開再按才算起跳；從管裡一路蹲出來的也一樣，要先放開 Space (cTube)
     const aim = a => clamp((ang - a) * 1.7 - m.om * 0.16, -1, 1) || 0.001;
     airPlan(m, x, y, crouch, dt, H, V);
     if (!m.contact || m.rev) { m.kick = 0; m.goH = null; return { lean: aim(0.9) * 0.4, weight: 0, hand: false }; }   // 空中不按左右：自動把板頭轉向浪底準備落地；旋轉見 airPlan
@@ -716,9 +718,9 @@ const Surf = (() => {
     const hl = m.flips >= 3 && Math.abs(x) < 0.3 + (x < 0) && !crouch;   // 快節奏上下輪流到第三下就是在 pump (按久一點是要轉大彎)：走浪壁上半部的小幅度 (high line)，不繞遠路
     m.upT = y > 0.3 ? m.upT + dt : 0; const rush = (hl ? 0 : m.flips ? smooth(0.5, 0.65, m.upT) : smooth(0.35, 0.55, m.upT)) * smooth(4.7, 6, V);   // 按住 ↑ 才是衝浪頂；一下一下短按是 pump；太慢也不硬衝，會卡在浪頂掉到浪背
     // 煞車曲線：離目標高度 d 公尺時，最快只能用 √(2ad) 靠近；k 太大會衝過頭再折回來
-    const go = (h, top, k = 3) => { const d = (h - H) / w.kf; return climb(Math.sign(d) * Math.min(top, Math.sqrt(2 * (h < H ? lerp(4, W.br, rush) : 4) * Math.abs(d)), Math.abs(d) * k)); };
+    const go = (h, top, k = 3, br = h < H ? lerp(4, W.br, rush) : 4) => { const d = (h - H) / w.kf; return climb(Math.sign(d) * Math.min(top, Math.sqrt(2 * br * Math.abs(d)), Math.abs(d) * k)); };
     // 沒按左右：輔助自動配速（走上板頭時改成守在崩潰點旁邊，碎浪才壓得住板尾），跑太前面就拖手等浪，太近就往前壓。一般以上的難度，事件中要自己決定快慢
-    const W = WHIP[m.bid] || WHIP.mid;
+    const W = WHIP[m.bid] || WHIP.mid, lv = m.lv = Math.min(0.75, climb(0)), hd = T == null ? 0 : T > 1.57 ? T : lv + T * (1 + (T < 0 ? lv / 1.22 : -lv / 1.57)); m.clip = 0;   // 水往浪頂流，板頭要略朝下 (lv，約 15–30°) 才是沿浪壁平走：T = 0 就是這個角度
     const own = !m.assist || (m.win && m.win.phase === 'live' && m.level !== 'easy') ? 1 : smooth(0.1, 0.4, Math.abs(x)), nose = m.step_ > 0, far = y > 0 ? 0 : (nose ? smooth(2.6, 4, s) : smooth(11, 15, s) * smooth(5, 6.5, V)), near = nose ? smooth(2.2, 1, s) : smooth(5, 2.5, s), pump = m.pumping && Math.abs(x) < 0.4, pace = pump ? Math.max(0.6, near * 0.7) : lerp(near * 0.7 - far, wt, own), drag = pump ? false : own > 0.5 ? x > 0.5 : far > 0.5;
     // 先決定平常的目標：a = 板頭要指的角度
     let a, weight = pace * 0.6, hand = drag, stall = 0;
@@ -729,14 +731,15 @@ const Surf = (() => {
     m.kick = y > 0 && H < 0.75 && s > 3 && !m.upTube && !crouch ? (m.kick || 0) + dt : 0;                                // 到了浪頂還一直按上 = 想翻出去
     if (y > 0) {
       m.goH = null; hand = drag && !crouch;
-      if (crouch && y > 0.5 && !m.upTube && m.b.moves.includes('air')) m.jump = m.t;   // 不會做 Air 的板（fish、mid、長板）蹲著按上只是往上走，不起跳
+      if (crouch && y > 0.5 && !m.upTube && m.b.moves.includes('air') && (T == null || T < -0.4)) m.jump = m.t;   // 不會做 Air 的板（fish、mid、長板）蹲著按上只是往上走，不起跳
       const top = lerp(0.95, 0.5, smooth(4.2, 6.5, V));             // 太慢就爬不高，別硬衝到浪頂
       a = m.t - m.jump < 0.5 || m.t - m.popAt < 0.6 ? -0.15 * y : lerp(go(hl ? Math.max(0.6, top) : lerp(0.15, top, smooth(2, 4, s)), (hl ? 3.6 : 6) * y), -0.9, smooth(-0.2, 0.2, m.kick - (m.assist && !m.win ? 2.8 : 1.6)));
+      if (T != null && !hl && m.kick < 1.6 && !(m.b.moves.includes('air') && (m.t - m.jump < 0.5 || m.t - m.popAt < 0.6))) { const all = smooth(0.6, 1, -T), up = Math.max(0, -ud); a = Math.max(hd, Math.min(lv + lerp(0.15, 0.9, smooth(0.35, 0.05, H - up * 0.15 * w.kf)), go(lerp(0.95, lerp(0.5, 0.38, all), smooth(4.2, 6.5, V)) + up * 0.15 * w.kf, 9, lerp(3.5, 5, all), lerp(4, Math.max(6, W.br), all)))); m.clip = a - hd; quick = 0; }
       if (rush && !crouch && m.kick < 1.2 && V > 4.5 && s > 2.5) {
         a -= W.up * rush * smooth(1.75, 1.35, H) * smooth(0.62, 0.85, H) * smooth(4.5, 6.5, V) * y;   // 對著浪頂衝：板頭朝上，才有角度可以甩下來
         quick = 0.8 * W.k * smooth(0.95, 0.75, H) * smooth(0.15, 0.5, a - ang);                    // 一直沒按下：輔助在浪唇前快速收住
       }
-    } else if (y < 0) { m.goH = null; a = go(hl ? 1.3 : 1.75, (hl ? 4 : 6.5) * -y); if (whip) { a = Math.max(a, W.a + 0.25 + 0.45 * smooth(0.1, 0.9, x)); weight = -0.45; hand = false; } }
+    } else if (y < 0) { m.goH = null; a = go(hl ? 1.3 : 1.75, (hl ? 4 : 6.5) * -y); if (T != null && !hl) { m.clip = Math.max(0, hd - a); a = Math.min(a, hd); } if (whip) { a = Math.max(a, Math.min(W.a + 0.25 + 0.45 * smooth(0.1, 0.9, x), T == null ? 9 : T + 0.25)); weight = -0.45; hand = false; } }
     else if (!m.assist) return { lean: 0, weight: wt, hand: drag };
     else {
       if (m.goH == null) m.goH = clamp(H + (Math.sign(ud) * ud * ud / 8 + (V * Math.sin(ang) + drift) * 0.25) * w.kf, 0.7, 1.45);   // 放開：停在順勢能停下來的高度
@@ -747,15 +750,15 @@ const Surf = (() => {
     // 每個條件都是 0–1 的權重，和平常的目標角混合，方向歪一點或位置差一點都不會突然變成另一個動作
     const back = m.backT > 0 ? smooth(1.3, 1.7, ang) : 0, room = clamp((Math.max(0, -m.v[2]) - 6) * (0.35 + 0.06 * m.b.R + 0.35 * w.hollow), 0, 7);
     if (y <= 0) m.dn = Math.max(smooth(0.1, 0.55, -y), back && m.dn || 0);                               // 這次回切往下按了多少：轉過去之後放開下、只按右，仍維持同樣的力道
-    const K = y > 0 ? 0 : (1 - tz) * smooth(0.1, 0.9, x) * m.dn * smooth(0.35, 0.65, smooth(lerp(2, 2.9, back), lerp(1.5, 2.4, back), H) * smooth(1 + room, 4 + room, s));
+    const K = y > 0 ? 0 : (1 - tz) * smooth(0.1, 0.9, x) * m.dn * smooth(0.35, 0.65, smooth(lerp(2, 2.9, back), lerp(1.5, 2.4, back), H) * smooth(1 + room, 4 + room, T == null ? s : s - 1.5));
     const reb = back * (y > 0 ? 1 : smooth(10, 8, s)) * (1 - K);                                       // 反彈：按上，或太靠近白浪時自動，用力轉回浪壁
     if (reb) { a = lerp(a, y > 0 ? 0.1 : 0.2, reb); weight = lerp(weight, y > 0 ? 0.1 : 0.2, reb); hand = hand && reb < 0.5; stall *= 1 - reb; }
     if (K) {
       if (K > 0.5) { m.goH = null; m.backT = Math.min(m.backT + dt, 1.5); }
       const lvl = Math.PI - Math.asin(clamp(((1.15 - H) / w.kf * 2.2 - drift) / V, -0.9, 0.9));   // 指回白浪後，邊往回滑邊守在浪壁中段
-      a = lerp(a, lerp(2.1, clamp(lvl, 2.3, 3.3), smooth(0.35, 0.9, m.backT)), K); weight = lerp(weight, m.b.L > 2.5 && !crouch ? -0.2 : -0.5, K); hand = hand && K < 0.5; stall *= 1 - K;
+      a = lerp(a, Math.min(lerp(2.1, clamp(lvl, 2.3, 3.3), smooth(0.35, 0.9, m.backT)), T == null || T > 2.8 ? 9 : T), K); m.clip *= 1 - K; weight = lerp(weight, m.b.L > 2.5 && !crouch ? -0.2 : -0.5, K); hand = hand && K < 0.5; stall *= 1 - K;
     }
-    if (ang < 1.2 && K < 0.5) m.backT = 0;
+    if (reb > 0.5) m.clip = 1; if (ang < 1.2 && K < 0.5) m.backT = 0;
     if (tz && (m.assist || y)) { a = lerp(a, go(1.25 - 0.2 * y, 2, 1.5), tz); weight = lerp(weight, pace, tz); }
     return { lean: aim(a), weight, hand, stall, whip: whip * (1 - tz), quick: quick * (1 - tz), agile: Math.max(smooth(0.1, 0.5, Math.abs(y)) * (1 - tz), K, reb), deep: Math.max(K, reb), updn: crouch || K > 0.3 || tz > 0.5 ? 0 : y };
   }
