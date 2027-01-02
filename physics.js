@@ -743,15 +743,17 @@ const Surf = (() => {
     else if (!m.assist) return { lean: 0, weight: wt, hand: drag };
     else {
       if (m.goH == null) m.goH = clamp(H + (Math.sign(ud) * ud * ud / 8 + (V * Math.sin(ang) + drift) * 0.25) * w.kf, 0.7, 1.45);   // 放開：停在順勢能停下來的高度
+      const high = x < -0.3 && !crouch && !nose && s < 9 && V > 4.5;                                    // 靠近白浪時按左：走高線，貼著浪壁上半部較陡的地方拿速度，才甩得開白浪。只壓前腳不夠，板子會卡在中下段
+      if (high && m.goH > 0.8) m.goH = Math.max(0.8, m.goH - 1.6 * dt);
       const tube = crouch && s < 5 && w.hollow > 0.45;                                                 // 捲波旁蹲低：貼著浪壁中下段，讓出浪唇落下的空間
-      a = go(tube ? 1.25 : m.goH, 4, 1.5); weight = pace; stall = smooth(0.3, 0.7, x) * smooth(0.8 * w.c, 0.8 * w.c + 1.4, V);                    // 一直按右：重心壓板尾讓板頭翹起，阻力大增 (tail stall)；快沉下去之前會自己放鬆
+      a = go(tube ? 1.25 : m.goH, 4, high ? 3 : 1.5); weight = pace; stall = smooth(0.3, 0.7, x) * smooth(0.8 * w.c, 0.8 * w.c + 1.4, V);                    // 一直按右：重心壓板尾讓板頭翹起，阻力大增 (tail stall)；快沉下去之前會自己放鬆
     }
     // 回切：右下按越久，板頭轉越多，最多到指回白浪 (約 170°)；已經指回白浪時，單按右就能維持。太靠近白浪或到浪底就自動收
     // 每個條件都是 0–1 的權重，和平常的目標角混合，方向歪一點或位置差一點都不會突然變成另一個動作
     const back = m.backT > 0 ? smooth(1.3, 1.7, ang) : 0, room = clamp((Math.max(0, -m.v[2]) - 6) * (0.35 + 0.06 * m.b.R + 0.35 * w.hollow), 0, 7);
     if (y <= 0) m.dn = Math.max(smooth(0.1, 0.55, -y), back && m.dn || 0);                               // 這次回切往下按了多少：轉過去之後放開下、只按右，仍維持同樣的力道
     const K = y > 0 ? 0 : (1 - tz) * smooth(0.1, 0.9, x) * m.dn * smooth(0.35, 0.65, smooth(lerp(2, 2.9, back), lerp(1.5, 2.4, back), H) * smooth(1 + room, 4 + room, T == null ? s : s - 1.5));
-    const reb = back * (y > 0 ? 1 : smooth(10, 8, s)) * (1 - K);                                       // 反彈：按上，或太靠近白浪時自動，用力轉回浪壁
+    const reb = back * (y > 0 ? 1 : Math.max(smooth(10, 8, s), smooth(0.5, 0.1, x))) * (1 - K);                                       // 反彈：按上、放開右，或太靠近白浪時自動，用力轉回浪壁
     if (reb) { a = lerp(a, y > 0 ? 0.1 : 0.2, reb); weight = lerp(weight, y > 0 ? 0.1 : 0.2, reb); hand = hand && reb < 0.5; stall *= 1 - reb; }
     if (K) {
       if (K > 0.5) { m.goH = null; m.backT = Math.min(m.backT + dt, 1.5); }

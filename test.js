@@ -25,6 +25,11 @@ for (const b of ['long', 'mid']) { const spin = st => { const m = new S.Sim(S.WA
 // 管浪有大有小；別種浪不受影響
 { const wid = []; const m = new S.Sim(S.WAVES.reef, S.BOARDS.short, { seed: 3, events: false, level: 'easy' }); while (!m.end && m.t < 30) { m.step(1 / 60, S.pilot(m)); if (m.state === 'stand') wid.push(m.w.vj * m.w.tFall); }
   const a = Math.min(...wid), b = Math.max(...wid); console.log(`管寬 ${a.toFixed(1)}–${b.toFixed(1)} m`); assert(b > a * 1.6 && b > 3.5); assert(!S.makeWave(S.WAVES.point).tubes); }
+// 回切轉出來之後按左：要走高線、離白浪更遠，不能和沒按一樣
+{ let gain = 0, up = 0, n = 0; for (const w of ['point', 'beach']) for (const b of ['short', 'fish', 'mid', 'long']) for (const seed of [1, 2.7]) { const go = left => { const m = new S.Sim(S.WAVES[w], S.BOARDS[b], { seed, events: false, level: 'easy' }); let t0 = null, t1 = null;
+  while (!m.end && m.t < 40) { let x = 0, y = 0; if (m.state === 'stand') { if (t0 === null && m.stats.time > 2 && m.p[2] > 9) t0 = m.t; if (t0 === null) x = -1; else if (m.t - t0 < 1.3) { x = 1; y = -1; } else if (t1 === null) { if (m.ang < 1.1) t1 = m.t; } else { if (m.t - t1 > 1.5) return { s: m.p[2], H: m.u * m.w.kf }; x = left ? -1 : 0; } }
+    m.step(1 / 60, m.state === 'stand' ? S.steer(m, x, y, false) : { lean: 0, weight: 0, paddle: true, pop: m.readyT > 0.3 }); } return null; }; const a = go(true), z = go(false); if (a && z) { n++; gain += a.s - z.s; up += z.H - a.H; } }
+  console.log(`回切出來按左：高 ${(up / n).toFixed(2)}、多離白浪 ${(gain / n).toFixed(1)} m（${n} 場）`); assert(n >= 12 && up / n > 0.2 && gain / n > 0.2); }
 // 不划水就追不到浪
 const idle = run(S.WAVES.point, S.BOARDS.short, { seed: 1, events: false }, () => ({ lean: 0, weight: 0 }));
 console.log('不划水：', idle.end.kind); assert.equal(idle.end.kind, 'missed');
