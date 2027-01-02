@@ -28,12 +28,13 @@ const Controls = (() => {
     if (go) nub.style.transform = `rotate(${(T || sp < 0 ? 180 - T : 0).toFixed(0)}deg)`;
   }
   /* 一筆只認一個方向。拇指放開前常常勾一下、滑完會往回收，這些小動作不能改掉方向：
-   * 方向認定之後，要往別的方向連續走 SWITCH px 才算真的換方向；沒走到就放手，那一小段不算。START：一筆剛開始走多遠才認方向 */
-  const START = 5, SWITCH = 20; let cur = '', px = 0, py = 0;
+   * 方向認定之後，往旁邊要連續走 SWITCH px 才算換方向，往回拖 (差 110° 以上) 只要 BACK px；走了 8 px 又停著不放 0.2 秒也算。沒走到就放手，那一小段不算。START：一筆剛開始走多遠才認方向 */
+  const START = 5, SWITCH = 20, BACK = 9; let cur = '', px = 0, py = 0, cp = 0, wait = 0;   // cp：現在這個方向的角度；wait：那一小段停了多久
+  const commit = (sec, p, n) => { if (sec !== cur || n > 4) cp = p; cur = sec; far = true; sw.q.push([p, n, sec]); px = py = wait = 0; };
   const drag = e => { const dx = e.clientX - ox, dy = e.clientY - oy, d = Math.hypot(dx, dy), m = d - LEASH; if (!(m > 0)) return; ox += dx / d * m; oy += dy / d * m;
     px += dx / d * m; py += dy / d * m; const n = Math.hypot(px, py), p = Math.atan2(py, -px) * 57.3, sec = sector(p, cur);
-    if (sec !== cur && n < (cur ? SWITCH : START)) return; cur = sec; far = true; sw.q.push([p, n, sec]); px = py = 0; };
-  zl.onpointerdown = e => { if (st.id !== null) return; setDevice(e.pointerType === 'mouse' ? 'key' : 'touch'); st.id = e.pointerId; try { zl.setPointerCapture(e.pointerId); } catch {} ox = e.clientX; oy = e.clientY; far = false; cur = ''; px = py = 0; sw.q.push(['new']); };
+    if (sec !== cur && n < (!cur ? START : Math.abs((p - cp + 540) % 360 - 180) > 110 ? BACK : SWITCH)) return; commit(sec, p, n); };
+  zl.onpointerdown = e => { if (st.id !== null) return; setDevice(e.pointerType === 'mouse' ? 'key' : 'touch'); st.id = e.pointerId; try { zl.setPointerCapture(e.pointerId); } catch {} ox = e.clientX; oy = e.clientY; far = false; cur = ''; px = py = wait = 0; sw.q.push(['new']); };
   zl.onpointermove = e => { if (e.pointerId === st.id) drag(e); };
   zl.onpointerup = zl.onpointercancel = zl.onlostpointercapture = e => { if (e.pointerId !== st.id) return; const cut = /cancel|lost/.test(e.type); if (!cut && e.clientX != null) drag(e); st.id = null; if (!far && !cut) sw.q.push(['tap']); ring(); };   // 滑很快時最後一段只出現在放手事件裡；點一下 = 沿浪壁拉平
   // 拇指是繞著手掌畫弧，會歪 10–25°：上、下、左、右各留 ±18° 以上，右下 (回切) 44° 寬，已經在滑的那一類再多 10°
@@ -53,6 +54,7 @@ const Controls = (() => {
   }
   // 每一幀：套用這段時間的滑動，再看要不要慢慢回到沿浪壁
   function heading(s, dt) {
+    { const n = Math.hypot(px, py); if (st.id !== null && cur && n >= 8) { if ((wait += dt) > 0.2) { const p = Math.atan2(py, -px) * 57.3; commit(sector(p, cur), p, n); } } else wait = 0; }
     for (const [p, d, sec] of sw.q) if (p === 'tap') { level(); s.goH = null; } else if (p === 'new') sw.sec = '', sw.net = 0; else swipe(s, p, d, sec); sw.q.length = 0;
     const idle = s.t - sw.at, was = sw.T, ease = tau => { sw.T *= Math.exp(-dt / tau); };
     if (!s.contact) { if (s.airT > 0.28) sw.air = true; } else if (sw.air) { sw.air = false; sw.T = 0; }
