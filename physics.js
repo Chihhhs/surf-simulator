@@ -753,7 +753,7 @@ const Surf = (() => {
     const back = m.backT > 0 ? smooth(1.3, 1.7, ang) : 0, room = clamp((Math.max(0, -m.v[2]) - 6) * (0.35 + 0.06 * m.b.R + 0.35 * w.hollow), 0, 7);
     if (y <= 0) m.dn = Math.max(smooth(0.1, 0.55, -y), back && m.dn || 0);                               // 這次回切往下按了多少：轉過去之後放開下、只按右，仍維持同樣的力道
     const K = y > 0 ? 0 : (1 - tz) * smooth(0.1, 0.9, x) * m.dn * smooth(0.35, 0.65, smooth(lerp(2, 2.9, back), lerp(1.5, 2.4, back), H) * smooth(1 + room, 4 + room, T == null ? s : s - 1.5));
-    const reb = back * (y > 0 ? 1 : Math.max(smooth(10, 8, s), smooth(0.5, 0.1, x))) * (1 - K);                                       // 反彈：按上、放開右，或太靠近白浪時自動，用力轉回浪壁
+    const reb = back * (y > 0 ? 1 : smooth(10, 8, s)) * (1 - K);                                       // 反彈：按上，或太靠近白浪時自動，用力轉回浪壁
     if (reb) { a = lerp(a, y > 0 ? 0.1 : 0.2, reb); weight = lerp(weight, y > 0 ? 0.1 : 0.2, reb); hand = hand && reb < 0.5; stall *= 1 - reb; }
     if (K) {
       if (K > 0.5) { m.goH = null; m.backT = Math.min(m.backT + dt, 1.5); }
